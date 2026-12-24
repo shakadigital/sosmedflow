@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sosmedflow-v2';
+const CACHE_NAME = 'sosmedflow-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './css/styles.css',
   './js/app.js',
   './js/store.js',
+  './js/supabase.js',
   './js/platforms.js',
   './js/automation.js',
   './js/ui.js',

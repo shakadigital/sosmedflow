@@ -79,7 +79,10 @@ export function renderDashboard(state) {
 
     <div class="section-head">
       <h2>Analisis studio</h2>
-      <span class="muted small">${dueCount > 0 ? `${dueCount} jatuh tempo` : 'Realtime aktif'}</span>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="muted small">${dueCount > 0 ? `${dueCount} jatuh tempo` : 'Realtime aktif'}</span>
+        ${state.settings.supabaseUrl ? `<button class="btn btn-sm btn-ghost" data-action="sync-cloud" title="Sinkronkan dari Supabase">↻ Sync</button>` : ''}
+      </div>
     </div>
 
     <div class="studio-kpi-row">
@@ -564,6 +567,25 @@ export function renderSettings(state) {
           </label>
           <button class="btn btn-danger-ghost" data-action="reset-demo">Reset ke Data Demo</button>
         </div>
+      </section>
+
+      <section class="card">
+        <h2>Sinkronisasi Cloud (Supabase)</h2>
+        <p class="muted small mb">Hubungkan database &amp; storage agar hasil render server otomatis tampil di HP &amp; laptop.</p>
+        <form id="supabase-form" class="form-stack">
+          <label class="field">
+            <span>Supabase Project URL</span>
+            <input type="url" name="supabaseUrl" class="input" placeholder="https://xxxx.supabase.co" value="${esc(state.settings.supabaseUrl || '')}" />
+          </label>
+          <label class="field">
+            <span>Supabase Publishable / Anon Key</span>
+            <input type="password" name="supabaseAnonKey" class="input" placeholder="sb_publishable_... atau eyJ..." value="${esc(state.settings.supabaseAnonKey || '')}" />
+          </label>
+          <div class="btn-group">
+            <button type="submit" class="btn btn-primary">Simpan &amp; Sync</button>
+            <button type="button" class="btn btn-ghost" data-action="seed-cloud">Upload Data Lokal ke Cloud</button>
+          </div>
+        </form>
       </section>
     </div>
 

@@ -33,6 +33,8 @@ export function createSeedState() {
       theme: 'dark',
       webhookUrl: '',
       webhookSecret: '',
+      supabaseUrl: '',
+      supabaseAnonKey: '',
       defaultTimezone: 'Asia/Jakarta',
       workspaceName: 'Studio Konten Saya',
       activeChannelId: 'ch_tt'
@@ -326,7 +328,25 @@ class Store {
 
   getVoUrl(post) {
     if (!post) return '';
-    return this.ephemeralVo.get(post.id) || '';
+    return this.ephemeralVo.get(post.id) || post.voUrl || '';
+  }
+
+  applyCloudState(channels = [], posts = []) {
+    if (Array.isArray(channels) && channels.length > 0) {
+      this.state.channels = channels;
+      if (!channels.some((c) => c.id === this.state.settings.activeChannelId)) {
+        this.state.settings.activeChannelId = channels[0].id;
+      }
+    }
+    if (Array.isArray(posts)) {
+      this.state.posts = posts.map((p) => ({
+        ...p,
+        coverStyle: sanitizeCoverStyle(p?.coverStyle),
+        mediaUrl: sanitizeMediaUrl(p?.mediaUrl),
+        voUrl: sanitizeMediaUrl(p?.voUrl)
+      }));
+    }
+    this.save();
   }
 
   save() {
@@ -508,7 +528,7 @@ class Store {
   }
 
   exportJSON() {
-    const { webhookSecret, ...safeSettings } = this.state.settings;
+    const { webhookSecret, supabaseAnonKey, ...safeSettings } = this.state.settings;
     return JSON.stringify(
       { ...this.state, settings: safeSettings, exportedAt: new Date().toISOString() },
       null,
@@ -519,8 +539,10 @@ class Store {
   importJSON(jsonText) {
     const parsed = JSON.parse(jsonText);
     const prevSecret = this.state.settings.webhookSecret || '';
+    const prevSupaKey = this.state.settings.supabaseAnonKey || '';
     const next = this.normalize(parsed);
     next.settings.webhookSecret = prevSecret;
+    next.settings.supabaseAnonKey = prevSupaKey;
     this.state = next;
     this.addLog('success', 'Backup JSON berhasil diimpor', `Total ${this.state.posts.length} video`);
   }

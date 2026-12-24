@@ -7,6 +7,15 @@
 import { store } from './store.js';
 import { getPlatform } from './platforms.js';
 import {
+  isSupabaseConfigured,
+  fetchCloudState,
+  upsertCloudPost,
+  deleteCloudPost,
+  upsertCloudChannel,
+  deleteCloudChannel,
+  uploadCloudMedia
+} from './supabase.js';
+import {
   buildWebhookPayload,
   copyToClipboard,
   formatFullCaption,
@@ -323,6 +332,19 @@ async function withBusyButton(btn, fn) {
   }
 }
 
+async function syncFromCloud(silent = false) {
+  if (!isSupabaseConfigured()) return;
+  const res = await fetchCloudState();
+  if (!res.ok) {
+    if (!silent) showToast(res.message, 'error');
+    return;
+  }
+  if (res.channels.length > 0 || res.posts.length > 0) {
+    store.applyCloudState(res.channels, res.posts);
+  }
+  if (!silent) showToast(`Sinkronisasi Supabase selesai (${res.posts.length} video)`, 'ok');
+}
+
 function refreshPlayerIfOpen(id) {
   if (uiState.activePlayerId === id) {
     openPlayer(id);
@@ -403,21 +425,24 @@ function bindGlobalEvents() {
           return;
         }
         case 'req-approve': {
-          store.setPostAction(id, { status: 'scheduled', actionRequest: 'ready_publish' }, 'Video disetujui & dijadwalkan');
+          const updated = store.setPostAction(id, { status: 'scheduled', actionRequest: 'ready_publish' }, 'Video disetujui & dijadwalkan');
+          if (updated) upsertCloudPost(updated).catch(() => {});
           closeModal();
           showToast('Video disetujui & masuk jadwal tayang', 'ok');
           refreshPlayerIfOpen(id);
           return;
         }
         case 'req-revision': {
-          store.setPostAction(id, { status: 'review', actionRequest: 'revision' }, 'Video ditandai perlu revisi');
+          const updated = store.setPostAction(id, { status: 'review', actionRequest: 'revision' }, 'Video ditandai perlu revisi');
+          if (updated) upsertCloudPost(updated).catch(() => {});
           closeModal();
           showToast('Ditandai perlu revisi', 'warn');
           refreshPlayerIfOpen(id);
           return;
         }
         case 'req-publish': {
-          store.setPostAction(id, { status: 'published', actionRequest: 'none' }, 'Video ditandai sudah terpublikasi');
+          const updated = store.setPostAction(id, { status: 'published', actionRequest: 'none' }, 'Video ditandai sudah terpublikasi');
+          if (updated) upsertCloudPost(updated).catch(() => {});
           closeModal();
           showToast('Status diubah ke Terpublikasi', 'ok');
           refreshPlayerIfOpen(id);
@@ -450,8 +475,25 @@ function bindGlobalEvents() {
           if (!confirm('Hapus video ini dari studio?')) return;
           if (uiState.activePlayerId === id) closePlayer();
           store.deletePost(id);
+          deleteCloudPost(id).catch(() => {});
           closeModal();
           showToast('Video dihapus', 'warn');
+          return;
+        case 'sync-cloud':
+          await withBusyButton(actionEl, async () => {
+            await syncFromCloud(false);
+          });
+          return;
+        case 'seed-cloud':
+          if (!isSupabaseConfigured()) {
+            showToast('Isi Supabase URL & Anon Key terlebih dahulu.', 'warn');
+            return;
+          }
+          await withBusyButton(actionEl, async () => {
+            for (const ch of store.state.channels) await upsertCloudChannel(ch);
+            for (const p of store.state.posts) await upsertCloudPost(p);
+            showToast(`Berhasil unggah ${store.state.posts.length} video ke Supabase!`, 'ok');
+          });
           return;
         case 'copy-post': {
           const post = store.state.posts.find((p) => p.id === id);
@@ -607,10 +649,22 @@ function bindGlobalEvents() {
       if (localFile) {
         const blobUrl = URL.createObjectURL(localFile);
         store.setLocalVideo(post.id, blobUrl, localFile.size);
-        showToast('Video lokal siap diputar (hanya tersimpan selama sesi aktif).', 'ok');
+        if (isSupabaseConfigured()) {
+          showToast('Mengunggah video ke Supabase Storage...', 'info');
+          const up = await uploadCloudMedia(localFile, post.id);
+          if (up.ok && up.publicUrl) {
+            store.setPostAction(post.id, { mediaUrl: up.publicUrl }, 'Video terunggah ke Cloud Storage');
+            showToast('Video tersimpan di Cloud & siap diputar di HP/laptop!', 'ok');
+          } else {
+            showToast(up.message || 'Upload cloud gagal; preview sesi aktif.', 'warn');
+          }
+        } else {
+          showToast('Video lokal siap diputar (hanya tersimpan selama sesi aktif).', 'ok');
+        }
       } else {
         showToast('Video disimpan', 'ok');
       }
+      upsertCloudPost(store.state.posts.find((p) => p.id === post.id) || post).catch(() => {});
 
       closeModal();
       refreshPlayerIfOpen(post.id);
@@ -628,6 +682,14 @@ function bindGlobalEvents() {
         webhookSecret: String(fd.get('webhookSecret') || '').trim()
       });
       showToast('Endpoint webhook disimpan', 'ok');
+    } else if (form.id === 'supabase-form') {
+      e.preventDefault();
+      const fd = new FormData(form);
+      store.updateSettings({
+        supabaseUrl: String(fd.get('supabaseUrl') || '').trim().replace(/\/+$/, ''),
+        supabaseAnonKey: String(fd.get('supabaseAnonKey') || '').trim()
+      });
+      await syncFromCloud(false);
     } else if (form.id === 'workspace-form') {
       e.preventDefault();
       const fd = new FormData(form);
@@ -775,6 +837,7 @@ function init() {
   registerSW();
   const initialRoute = window.location.hash.replace(/^#\/?/, '') || 'dashboard';
   setRoute(initialRoute);
+  syncFromCloud(true);
 }
 
 init();
