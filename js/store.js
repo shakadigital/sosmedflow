@@ -33,8 +33,8 @@ export function createSeedState() {
       theme: 'dark',
       webhookUrl: '',
       webhookSecret: '',
-      supabaseUrl: '',
-      supabaseAnonKey: '',
+      supabaseUrl: 'https://hueqdglidmzehyqfjyjo.supabase.co',
+      supabaseAnonKey: 'sb_publishable_VVJKIpezjizMClAGBEjS7g_xOb1HWOL',
       defaultTimezone: 'Asia/Jakarta',
       workspaceName: 'Studio Konten Saya',
       activeChannelId: 'ch_tt'
@@ -273,6 +273,8 @@ class Store {
     const seed = createSeedState();
     const channels = Array.isArray(data.channels) && data.channels.length ? data.channels : seed.channels;
     const settings = { ...seed.settings, ...(data.settings || {}) };
+    if (!settings.supabaseUrl) settings.supabaseUrl = seed.settings.supabaseUrl;
+    if (!settings.supabaseAnonKey) settings.supabaseAnonKey = seed.settings.supabaseAnonKey;
     if (!channels.some((c) => c.id === settings.activeChannelId)) {
       settings.activeChannelId = channels[0].id;
     }
