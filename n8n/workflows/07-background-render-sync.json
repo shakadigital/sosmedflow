@@ -142,13 +142,20 @@
           "parameters": [
             { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
             { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Content-Type", "value": "video/mp4" },
             { "name": "x-upsert", "value": "true" }
           ]
         },
         "sendBody": true,
         "contentType": "binaryData",
-        "inputDataFieldName": "data"
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 120000
+        }
       },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "id": "http-upload-mp4-07",
       "name": "Upload MP4 ke Supabase Storage",
       "type": "n8n-nodes-base.httpRequest",
