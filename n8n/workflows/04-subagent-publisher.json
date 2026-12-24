@@ -1,0 +1,129 @@
+{
+  "name": "04 - Sub-Agent Publisher & QA",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "trigger-pub-04",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [220, 280]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst raw = typeof input === 'string' ? input : JSON.stringify(input);\nconst lower = raw.toLowerCase();\n\nlet platform = 'instagram';\nif (lower.includes('youtube')) platform = 'youtube';\nelse if (lower.includes('tiktok')) platform = 'tiktok';\nelse if (lower.includes('threads')) platform = 'threads';\nelse if (lower.includes('facebook')) platform = 'facebook';\nelse if (lower.includes('linkedin')) platform = 'linkedin';\n\nconst hasMedia = !lower.includes('media url: (belum ada)') && !lower.includes('\"mediaurl\":null');\nconst hasCaption = !lower.includes('caption saat ini: (kosong)');\n\nconst checklist = {\n  hasCaption,\n  hasMedia,\n  platform\n};\n\nconst readyForApi = hasCaption && (platform === 'threads' || hasMedia);\n\nreturn [{\n  json: {\n    platform,\n    readyForApi,\n    checklist,\n    mode: 'dry_run',\n    message: readyForApi\n      ? `QA lulus untuk ${platform}. Hubungkan node HTTP Request API resmi untuk auto-publish aktif.`\n      : `QA menahan auto-publish ${platform}: pastikan caption & URL media sudah lengkap.`\n  }\n}];"
+      },
+      "id": "code-qa-04",
+      "name": "QA Pra-Tayang",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 280]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "typeValidation": "strict" },
+                "conditions": [{ "leftValue": "={{ $json.platform }}", "rightValue": "instagram", "operator": { "type": "string", "operation": "equals" } }],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Instagram"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "typeValidation": "strict" },
+                "conditions": [{ "leftValue": "={{ $json.platform }}", "rightValue": "youtube", "operator": { "type": "string", "operation": "equals" } }],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "YouTube"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "typeValidation": "strict" },
+                "conditions": [{ "leftValue": "={{ $json.platform }}", "rightValue": "tiktok", "operator": { "type": "string", "operation": "equals" } }],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "TikTok"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "switch-pub-04",
+      "name": "Router Platform",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [700, 280]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ...$json, targetConnector: 'Meta Graph API (Instagram Reels/Feed)', status: 'queued_dry_run' } }];"
+      },
+      "id": "node-ig-04",
+      "name": "Connector: Instagram (Siap API)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [980, 120]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ...$json, targetConnector: 'YouTube Data API v3 (Shorts)', status: 'queued_dry_run' } }];"
+      },
+      "id": "node-yt-04",
+      "name": "Connector: YouTube (Siap API)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [980, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ...$json, targetConnector: 'TikTok Content Posting API', status: 'queued_dry_run' } }];"
+      },
+      "id": "node-tt-04",
+      "name": "Connector: TikTok (Siap API)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [980, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ...$json, targetConnector: 'Threads / Fallback Queue', status: 'queued_dry_run' } }];"
+      },
+      "id": "node-other-04",
+      "name": "Connector: Platform Lain",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [980, 540]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [[{ "node": "QA Pra-Tayang", "type": "main", "index": 0 }]]
+    },
+    "QA Pra-Tayang": {
+      "main": [[{ "node": "Router Platform", "type": "main", "index": 0 }]]
+    },
+    "Router Platform": {
+      "main": [
+        [{ "node": "Connector: Instagram (Siap API)", "type": "main", "index": 0 }],
+        [{ "node": "Connector: YouTube (Siap API)", "type": "main", "index": 0 }],
+        [{ "node": "Connector: TikTok (Siap API)", "type": "main", "index": 0 }],
+        [{ "node": "Connector: Platform Lain", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jakarta"
+  },
+  "pinData": {}
+}

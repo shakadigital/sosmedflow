@@ -1,0 +1,20 @@
+{
+  "name": "SosmedFlow - Otomasi Sosmed Ringan",
+  "short_name": "SosmedFlow",
+  "description": "Pondasi aplikasi manajemen dan otomasi media sosial ringan (PWA) untuk HP dan browser.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b1120",
+  "theme_color": "#0f172a",
+  "lang": "id-ID",
+  "categories": ["productivity", "social"],
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

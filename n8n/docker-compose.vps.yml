@@ -1,0 +1,45 @@
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: sosmedflow-n8n
+    restart: unless-stopped
+    # Tidak ada port publik yang dibuka ke host/internet.
+    # Trafik hanya masuk melalui Cloudflare Tunnel di jaringan internal Docker.
+    expose:
+      - "5678"
+    environment:
+      - GENERIC_TIMEZONE=${TZ:-Asia/Jakarta}
+      - TZ=${TZ:-Asia/Jakarta}
+      - N8N_HOST=${N8N_HOST:?Isi N8N_HOST di file .env}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=https
+      - WEBHOOK_URL=https://${N8N_HOST}/
+      - N8N_PROXY_HOPS=1
+      - N8N_SECURE_COOKIE=true
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:?Isi N8N_ENCRYPTION_KEY minimal 32 karakter acak}
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=168
+      - SOSMEDFLOW_WEBHOOK_SECRET=${SOSMEDFLOW_WEBHOOK_SECRET:-}
+      - NODE_FUNCTION_ALLOW_BUILTIN=*
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./workflows:/files/workflows:ro
+    networks:
+      - sosmed_net
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: sosmedflow-cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:?Isi CLOUDFLARE_TUNNEL_TOKEN di file .env}
+    depends_on:
+      - n8n
+    networks:
+      - sosmed_net
+
+volumes:
+  n8n_data:
+
+networks:
+  sosmed_net:
+    driver: bridge

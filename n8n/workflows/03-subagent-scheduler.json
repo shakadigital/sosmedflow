@@ -1,0 +1,35 @@
+{
+  "name": "03 - Sub-Agent Scheduler",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "trigger-sched-03",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [220, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst raw = typeof input === 'string' ? input : JSON.stringify(input);\n\n// Slot prime-time default WIB per platform\nconst primeSlots = {\n  instagram: ['11:30', '18:30', '20:00'],\n  youtube: ['12:00', '17:00', '19:30'],\n  tiktok: ['12:30', '18:00', '21:00'],\n  threads: ['08:00', '12:15', '20:30'],\n  facebook: ['09:00', '13:00', '19:00'],\n  x: ['08:30', '12:00', '20:00'],\n  linkedin: ['08:00', '11:30', '16:30']\n};\n\nconst lower = raw.toLowerCase();\nconst platform = Object.keys(primeSlots).find((p) => lower.includes(p)) || 'instagram';\nconst dateMatch = raw.match(/(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2})/);\nconst now = new Date();\n\nlet status = 'valid';\nlet note = 'Slot jadwal siap digunakan.';\nlet recommendedTime = '';\n\nif (dateMatch) {\n  const scheduled = new Date(dateMatch[1]);\n  if (Number.isNaN(scheduled.getTime())) {\n    status = 'invalid';\n    note = 'Format tanggal jadwal tidak valid.';\n  } else if (scheduled.getTime() < now.getTime()) {\n    status = 'overdue';\n    const next = new Date(now.getTime() + 2 * 3600 * 1000);\n    recommendedTime = next.toISOString().slice(0, 16);\n    note = 'Waktu jadwal sudah terlewat. Disarankan geser ke slot berikutnya.';\n  }\n} else {\n  status = 'unscheduled';\n  const tomorrow = new Date(now.getTime() + 24 * 3600 * 1000);\n  const dateStr = tomorrow.toISOString().slice(0, 10);\n  recommendedTime = `${dateStr}T${primeSlots[platform][1]}`;\n  note = `Belum ada jadwal. Rekomendasi slot prime-time ${platform} (WIB): ${recommendedTime}.`;\n}\n\nreturn [{\n  json: {\n    platform,\n    timezone: 'Asia/Jakarta',\n    scheduleStatus: status,\n    primeTimeOptions: primeSlots[platform],\n    recommendedTime: recommendedTime || (dateMatch ? dateMatch[1] : null),\n    note\n  }\n}];"
+      },
+      "id": "code-sched-03",
+      "name": "Validasi Slot & Prime-Time WIB",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [520, 260]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [[{ "node": "Validasi Slot & Prime-Time WIB", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jakarta"
+  },
+  "pinData": {}
+}

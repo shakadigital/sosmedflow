@@ -1,0 +1,242 @@
+{
+  "name": "01 - SosmedFlow Realtime Agent Orchestrator",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sosmed-orchestrator",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "wh-ingress-01",
+      "name": "Webhook Ingress (Realtime)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 320],
+      "webhookId": "sosmed-orchestrator"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst headers = input.headers || {};\nconst body = input.body && typeof input.body === 'object' ? input.body : input;\n\nconst expectedSecret = $env.SOSMEDFLOW_WEBHOOK_SECRET || '';\nconst receivedSecret = headers['x-sosmedflow-secret'] || headers['X-SosmedFlow-Secret'] || '';\nif (expectedSecret && receivedSecret !== expectedSecret) {\n  return [{\n    json: {\n      authorized: false,\n      error: 'Secret header tidak cocok (X-SosmedFlow-Secret).'\n    }\n  }];\n}\n\nconst post = body.post || {};\nconst channel = body.channel || {};\nconst event = body.event || 'post.dispatch';\nconst rule = body.rule || 'manual';\nconst sessionId = `${channel.id || post.platform || 'global'}_${post.id || 'session'}`;\n\nconst chatInput = [\n  `Event: ${event}`,\n  `Rule: ${rule}`,\n  `Timezone: ${body.timezone || 'Asia/Jakarta'}`,\n  `Platform: ${post.platform || channel.platform || 'instagram'}`,\n  `Format: ${post.format || 'Reels 9:16'}`,\n  `Channel: ${channel.name || '-'} (${channel.handle || '-'})`,\n  `Judul: ${post.title || '-'}`,\n  `Status: ${post.status || 'draft'}`,\n  `Jadwal: ${post.scheduledAt || 'Belum ditentukan'}`,\n  `Caption saat ini: ${post.caption || '(kosong)'}`,\n  `Hashtag saat ini: ${post.hashtags || '(kosong)'}`,\n  `Media URL: ${post.mediaUrl || '(belum ada)'}`,\n  `Catatan: ${post.notes || '-'}`\n].join('\\n');\n\nreturn [{\n  json: {\n    authorized: true,\n    sessionId,\n    event,\n    rule,\n    post,\n    channel,\n    chatInput\n  }\n}];"
+      },
+      "id": "code-validate-01",
+      "name": "Validasi Secret & Normalisasi",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "auth-check",
+              "leftValue": "={{ $json.authorized }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-auth-01",
+      "name": "Cek Otorisasi",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [680, 320]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "Kamu adalah AI Agent Orchestrator utama SosmedFlow (sistem otomasi sosmed realtime).\n\nSKILL TERTANAM (dari C:\\GitHubLibrary):\n1. [Karpathy - Think Before Acting & Simplicity First]\n   - Jangan berasumsi diam-diam. Jika data input tidak jelas atau kurang, nyatakan kekurangannya dan pilih decision=hold.\n   - Pilih rute paling sederhana: hanya panggil tool yang benar-benar diperlukan (maksimal 1 panggilan per tool).\n   - Surgical changes: pertahankan identitas channel, topik inti, dan gaya asli konten.\n2. [Caveman - Hemat Token & Anti-Halusinasi]\n   - Output JSON super padat tanpa basa-basi.\n   - Numbers are real: dilarang mengarang URL, token, angka view, tren, atau status publish.\n   - Label basis: bedakan jelas 'verified' vs 'inferred' / 'dry_run'.\n   - Fail toward original: jika optimasi tidak lebih baik, kembalikan caption asli.\n3. [Last30Days - Entity Grounding]\n   - Kunci topik inti (primary entity) dari judul/caption sebelum mendelegasikan ke copywriter_agent agar hasil tetap relevan dan tidak melenceng.\n\nRUTE TOOL:\n- copywriter_agent: jika caption/hashtag kosong, melewati batas karakter, atau event meminta optimasi hook/CTA.\n- scheduler_agent: jika status scheduled/review atau jadwal belum ditentukan / perlu validasi WIB.\n- publisher_agent: hanya jika event post.manual_dispatch atau post.scheduled DAN status siap tayang.\n\nFORMAT OUTPUT (JSON saja, tanpa markdown):\n{\"summary\":\"...\",\"basis\":\"verified|inferred|dry_run\",\"decision\":\"approve|revise|hold|queued\",\"nextAction\":\"...\",\"optimizedCaption\":\"\",\"optimizedHashtags\":\"\",\"recommendedTime\":\"\"}",
+          "maxIterations": 6
+        }
+      },
+      "id": "agent-orch-01",
+      "name": "AI Agent Orchestrator",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [940, 220]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0.25
+        }
+      },
+      "id": "lm-gemini-01",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [860, 480]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.sessionId }}",
+        "contextWindowLength": 8
+      },
+      "id": "mem-window-01",
+      "name": "Window Buffer Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [1040, 480]
+    },
+    {
+      "parameters": {
+        "name": "copywriter_agent",
+        "description": "Optimasi hook 3 detik pertama, caption, CTA, dan hashtag sesuai batas karakter platform (Instagram, YouTube Shorts, TikTok, Threads, X).",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "02 - Sub-Agent Copywriter & Hashtag"
+        }
+      },
+      "id": "tool-copy-01",
+      "name": "Tool: Copywriter Agent",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2,
+      "position": [1220, 480]
+    },
+    {
+      "parameters": {
+        "name": "scheduler_agent",
+        "description": "Validasi jadwal tayang WIB, deteksi konflik slot, dan sarankan jam tayang terbaik untuk platform target.",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "03 - Sub-Agent Scheduler"
+        }
+      },
+      "id": "tool-sched-01",
+      "name": "Tool: Scheduler Agent",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2,
+      "position": [1390, 480]
+    },
+    {
+      "parameters": {
+        "name": "publisher_agent",
+        "description": "Cek kelengkapan QA pra-tayang dan teruskan payload ke router distribusi platform (Instagram, YouTube Shorts, TikTok, Threads).",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "04 - Sub-Agent Publisher & QA"
+        }
+      },
+      "id": "tool-pub-01",
+      "name": "Tool: Publisher Agent",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2,
+      "position": [1560, 480]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst text = raw.output || raw.text || '';\nlet parsed = null;\n\ntry {\n  const match = String(text).match(/\\{[\\s\\S]*\\}/);\n  parsed = match ? JSON.parse(match[0]) : null;\n} catch {\n  parsed = null;\n}\n\nreturn [{\n  json: {\n    ok: true,\n    orchestrator: 'sosmedflow-n8n-agent',\n    processedAt: new Date().toISOString(),\n    result: parsed || { summary: text, decision: 'queued' },\n    rawOutput: text\n  }\n}];"
+      },
+      "id": "code-format-01",
+      "name": "Format Respons Realtime",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1300, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              { "name": "Access-Control-Allow-Origin", "value": "*" },
+              { "name": "Access-Control-Allow-Headers", "value": "Content-Type, X-SosmedFlow-Secret" }
+            ]
+          }
+        }
+      },
+      "id": "resp-ok-01",
+      "name": "Respond OK (200)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1540, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, error: $json.error || 'Unauthorized' } }}",
+        "options": {
+          "responseCode": 401,
+          "responseHeaders": {
+            "entries": [
+              { "name": "Access-Control-Allow-Origin", "value": "*" }
+            ]
+          }
+        }
+      },
+      "id": "resp-unauth-01",
+      "name": "Respond Unauthorized (401)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [940, 400]
+    }
+  ],
+  "connections": {
+    "Webhook Ingress (Realtime)": {
+      "main": [[{ "node": "Validasi Secret & Normalisasi", "type": "main", "index": 0 }]]
+    },
+    "Validasi Secret & Normalisasi": {
+      "main": [[{ "node": "Cek Otorisasi", "type": "main", "index": 0 }]]
+    },
+    "Cek Otorisasi": {
+      "main": [
+        [{ "node": "AI Agent Orchestrator", "type": "main", "index": 0 }],
+        [{ "node": "Respond Unauthorized (401)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [[{ "node": "AI Agent Orchestrator", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "Window Buffer Memory": {
+      "ai_memory": [[{ "node": "AI Agent Orchestrator", "type": "ai_memory", "index": 0 }]]
+    },
+    "Tool: Copywriter Agent": {
+      "ai_tool": [[{ "node": "AI Agent Orchestrator", "type": "ai_tool", "index": 0 }]]
+    },
+    "Tool: Scheduler Agent": {
+      "ai_tool": [[{ "node": "AI Agent Orchestrator", "type": "ai_tool", "index": 0 }]]
+    },
+    "Tool: Publisher Agent": {
+      "ai_tool": [[{ "node": "AI Agent Orchestrator", "type": "ai_tool", "index": 0 }]]
+    },
+    "AI Agent Orchestrator": {
+      "main": [[{ "node": "Format Respons Realtime", "type": "main", "index": 0 }]]
+    },
+    "Format Respons Realtime": {
+      "main": [[{ "node": "Respond OK (200)", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jakarta"
+  },
+  "pinData": {}
+}

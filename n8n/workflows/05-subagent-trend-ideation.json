@@ -1,0 +1,164 @@
+{
+  "name": "05 - Sub-Agent Trend & Ideation (Last30Days)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * *"
+            }
+          ]
+        }
+      },
+      "id": "sched-trend-05",
+      "name": "Schedule Harian (07:00 WIB)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 180]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "exec-trend-05",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [180, 360]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first()?.json || {};\nconst rawTopic = String(input.topic || input.query || 'AI automation konten kreator').trim();\n\n// Pola last30days-skill: pisahkan Primary Entity dan Intent Modifier\nconst modifiers = ['review', 'tutorial', 'tips', 'ide', 'terbaru', '2026', 'pricing', 'cara'];\nconst tokens = rawTopic.split(/\\s+/).filter(Boolean);\nconst entityTokens = tokens.filter((t) => !modifiers.includes(t.toLowerCase()));\nconst primaryEntity = entityTokens.join(' ') || rawTopic;\nconst headToken = (entityTokens[0] || tokens[0] || 'ai').toLowerCase();\n\nconst bundleId = `trend_${new Date().toISOString().slice(0, 10)}_${headToken.replace(/[^a-z0-9]/g, '')}`;\n\nreturn [{\n  json: {\n    bundleId,\n    topic: rawTopic,\n    primaryEntity,\n    headToken,\n    platform: input.platform || 'instagram',\n    channelHandle: input.channelHandle || '@ngonten.ai',\n    windowDays: 30,\n    feedUrl: input.feedUrl || '',\n    candidates: Array.isArray(input.candidates) ? input.candidates : []\n  }\n}];"
+      },
+      "id": "code-norm-05",
+      "name": "Normalisasi Topik & Bundle ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 270]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "has-feed",
+              "leftValue": "={{ $json.feedUrl }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-feed-05",
+      "name": "Cek Feed RSS (Keyless Path)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [680, 270]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.feedUrl }}",
+        "options": {}
+      },
+      "id": "rss-sweep-05",
+      "name": "Sweep RSS Tren",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [920, 160],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const meta = $('Normalisasi Topik & Bundle ID').first().json;\nconst items = $input.all().map((i) => i.json).filter(Boolean);\nconst cutoff = Date.now() - meta.windowDays * 24 * 3600 * 1000;\n\n// Gabungkan kandidat dari RSS atau input manual\nconst pool = [];\nfor (const item of items) {\n  if (item.title && item.link) {\n    pool.push({\n      title: String(item.title).trim(),\n      url: String(item.link).trim(),\n      pubDate: item.pubDate || item.isoDate || null,\n      summary: String(item.contentSnippet || item.content || '').slice(0, 220)\n    });\n  }\n}\nfor (const c of meta.candidates || []) {\n  pool.push({\n    title: String(c.title || '').trim(),\n    url: String(c.url || '').trim(),\n    pubDate: c.pubDate || null,\n    summary: String(c.summary || '').slice(0, 220)\n  });\n}\n\n// Deduplikasi berbasis URL ternormalisasi (pola Candidate last30days-skill)\nconst seen = new Set();\nconst deduped = [];\nfor (const row of pool) {\n  const key = (row.url || row.title).toLowerCase().replace(/\\?.*$/, '');\n  if (!key || seen.has(key)) continue;\n  seen.add(key);\n  deduped.push(row);\n}\n\n// Entity Grounding konservatif memakai headToken + filter 30 hari\nconst grounded = deduped.filter((row) => {\n  const text = `${row.title} ${row.summary}`.toLowerCase();\n  const passesEntity = meta.headToken.length <= 2 ? text.includes(meta.headToken) : text.includes(meta.headToken);\n  if (!passesEntity) return false;\n  if (row.pubDate) {\n    const t = new Date(row.pubDate).getTime();\n    if (Number.isFinite(t) && t < cutoff) return false;\n  }\n  return true;\n});\n\nconst basis = grounded.length > 0 ? 'verified_feed' : 'ideation_only';\n\nreturn [{\n  json: {\n    bundleId: meta.bundleId,\n    topic: meta.topic,\n    primaryEntity: meta.primaryEntity,\n    platform: meta.platform,\n    channelHandle: meta.channelHandle,\n    basis,\n    totalPool: deduped.length,\n    groundedCount: grounded.length,\n    nominations: grounded.slice(0, 10)\n  }\n}];"
+      },
+      "id": "code-ground-05",
+      "name": "Entity Grounding & Deduplikasi",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1160, 270]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Bundle ID: {{ $json.bundleId }}\nTopik / Primary Entity: {{ $json.primaryEntity }}\nPlatform target: {{ $json.platform }} ({{ $json.channelHandle }})\nBasis bukti: {{ $json.basis }} ({{ $json.groundedCount }} nominasi lolos grounding)\n\nDaftar Nominasi (30 hari terakhir):\n{{ JSON.stringify($json.nominations, null, 2) }}\n\nTugas:\n1. Jika ada nominasi, pilih 3 topik paling layak konten (buang yang terlalu generik/junk) dan buat sudut pandang konten (content angle) tajam.\n2. Jika basis = ideation_only (feed kosong), buat 3 ide konten evergreen yang tetap relevan dengan topik inti dan beri label basis='inferred'.\n3. Kembalikan JSON saja (tanpa markdown) dengan struktur:\n{\n  \"bundleId\": \"{{ $json.bundleId }}\",\n  \"basis\": \"verified_feed|inferred\",\n  \"ideas\": [\n    {\n      \"title\": \"Judul pendek maksimal 60 karakter\",\n      \"platform\": \"{{ $json.platform }}\",\n      \"format\": \"Reels 9:16|Shorts 9:16|Video 9:16\",\n      \"hook\": \"1 kalimat pembuka 3 detik pertama\",\n      \"caption\": \"Caption ringkas Bahasa Indonesia siap tayang\",\n      \"hashtags\": \"#tag1 #tag2 #tag3 #tag4 #tag5\",\n      \"sourceUrl\": \"URL dari nominasi atau kosong jika inferred\",\n      \"angleReason\": \"Alasan singkat mengapa layak tayang hari ini\"\n    }\n  ]\n}",
+        "options": {
+          "systemMessage": "Kamu adalah Trend & Ideation Agent SosmedFlow berbasis protokol last30days-skill.\nAturan ketat:\n1. Entity grounding: semua ide wajib terkait langsung dengan primary entity.\n2. Anti-halusinasi (caveman): dilarang mengarang URL berita, angka view, atau tanggal rilis. Jika tidak ada sumber RSS, kosongkan sourceUrl dan isi basis='inferred'.\n3. Simplicity first: output JSON padat siap langsung masuk antrian draft SosmedFlow.",
+          "maxIterations": 3
+        }
+      },
+      "id": "agent-trend-05",
+      "name": "Trend & Ideation AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [1400, 270]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0.45
+        }
+      },
+      "id": "lm-gemini-05",
+      "name": "Google Gemini Trend Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [1400, 490]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.output || '';\nconst meta = $('Entity Grounding & Deduplikasi').first().json;\nlet parsed = null;\ntry {\n  const m = String(raw).match(/\\{[\\s\\S]*\\}/);\n  parsed = m ? JSON.parse(m[0]) : null;\n} catch {}\n\nreturn [{\n  json: {\n    ok: true,\n    source: 'sosmedflow-trend-agent',\n    generatedAt: new Date().toISOString(),\n    bundleId: meta.bundleId,\n    basis: parsed?.basis || meta.basis,\n    ideas: Array.isArray(parsed?.ideas) ? parsed.ideas : [],\n    rawOutput: parsed ? undefined : raw\n  }\n}];"
+      },
+      "id": "code-out-05",
+      "name": "Format Paket Ide SosmedFlow",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1700, 270]
+    }
+  ],
+  "connections": {
+    "Schedule Harian (07:00 WIB)": {
+      "main": [[{ "node": "Normalisasi Topik & Bundle ID", "type": "main", "index": 0 }]]
+    },
+    "Execute Workflow Trigger": {
+      "main": [[{ "node": "Normalisasi Topik & Bundle ID", "type": "main", "index": 0 }]]
+    },
+    "Normalisasi Topik & Bundle ID": {
+      "main": [[{ "node": "Cek Feed RSS (Keyless Path)", "type": "main", "index": 0 }]]
+    },
+    "Cek Feed RSS (Keyless Path)": {
+      "main": [
+        [{ "node": "Sweep RSS Tren", "type": "main", "index": 0 }],
+        [{ "node": "Entity Grounding & Deduplikasi", "type": "main", "index": 0 }]
+      ]
+    },
+    "Sweep RSS Tren": {
+      "main": [[{ "node": "Entity Grounding & Deduplikasi", "type": "main", "index": 0 }]]
+    },
+    "Entity Grounding & Deduplikasi": {
+      "main": [[{ "node": "Trend & Ideation AI Agent", "type": "main", "index": 0 }]]
+    },
+    "Google Gemini Trend Model": {
+      "ai_languageModel": [[{ "node": "Trend & Ideation AI Agent", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "Trend & Ideation AI Agent": {
+      "main": [[{ "node": "Format Paket Ide SosmedFlow", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jakarta"
+  },
+  "pinData": {}
+}
