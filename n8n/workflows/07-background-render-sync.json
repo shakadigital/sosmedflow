@@ -118,54 +118,15 @@
         }
       },
       "id": "http-render-mp4-07",
-      "name": "Render MP4 (Opsi B -> Fallback A)",
+      "name": "Render & Upload MP4 (Opsi B -> A)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [1680, 260]
     },
     {
       "parameters": {
-        "jsCode": "const renders = $input.all();\nconst reqs = $('Siapkan Payload Render').all();\nconst out = [];\nfor (let idx = 0; idx < renders.length; idx++) {\n  const r = renders[idx]?.json || {};\n  const meta = reqs[idx]?.json || {};\n  if (!r.ok || !r.mp4Base64 || !meta.postId) continue;\n  out.push({\n    json: {\n      postId: meta.postId,\n      caption: meta.caption,\n      hashtags: meta.hashtags,\n      modeUsed: r.modeUsed || 'unknown',\n      durationSec: r.durationSec || 0\n    },\n    binary: {\n      data: {\n        data: r.mp4Base64,\n        mimeType: 'video/mp4',\n        fileName: `${meta.postId}.mp4`\n      }\n    }\n  });\n}\nreturn out;"
-      },
-      "id": "code-bin-mp4-07",
-      "name": "Siapkan Binary MP4",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [1900, 260]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "={{ $env.SUPABASE_URL }}/storage/v1/object/sosmedflow-media/videos/{{ $json.postId }}.mp4",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
-            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
-            { "name": "Content-Type", "value": "video/mp4" },
-            { "name": "x-upsert", "value": "true" }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "binaryData",
-        "inputDataFieldName": "data",
-        "options": {
-          "timeout": 120000
-        }
-      },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 2000,
-      "id": "http-upload-mp4-07",
-      "name": "Upload MP4 ke Supabase Storage",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [2120, 260]
-    },
-    {
-      "parameters": {
         "method": "PATCH",
-        "url": "={{ $env.SUPABASE_URL }}/rest/v1/posts?id=eq.{{ $('Siapkan Binary MP4').item.json.postId }}",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/posts?id=eq.{{ $json.postId }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -177,13 +138,13 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ media_url: $env.SUPABASE_URL + '/storage/v1/object/public/sosmedflow-media/videos/' + $('Siapkan Binary MP4').item.json.postId + '.mp4', caption: $('Siapkan Binary MP4').item.json.caption, hashtags: $('Siapkan Binary MP4').item.json.hashtags, status: 'review', action_request: 'need_review', updated_at: new Date().toISOString() }) }}"
+        "jsonBody": "={{ JSON.stringify({ media_url: $json.publicUrl, caption: $('Siapkan Payload Render').item.json.caption, hashtags: $('Siapkan Payload Render').item.json.hashtags, status: 'review', action_request: 'need_review', updated_at: new Date().toISOString() }) }}"
       },
       "id": "http-patch-post-07",
       "name": "Update Post Siap Review",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [2340, 260]
+      "position": [1920, 260]
     }
   ],
   "connections": {
@@ -206,15 +167,9 @@
       "main": [[{ "node": "Siapkan Payload Render", "type": "main", "index": 0 }]]
     },
     "Siapkan Payload Render": {
-      "main": [[{ "node": "Render MP4 (Opsi B -> Fallback A)", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Render & Upload MP4 (Opsi B -> A)", "type": "main", "index": 0 }]]
     },
-    "Render MP4 (Opsi B -> Fallback A)": {
-      "main": [[{ "node": "Siapkan Binary MP4", "type": "main", "index": 0 }]]
-    },
-    "Siapkan Binary MP4": {
-      "main": [[{ "node": "Upload MP4 ke Supabase Storage", "type": "main", "index": 0 }]]
-    },
-    "Upload MP4 ke Supabase Storage": {
+    "Render & Upload MP4 (Opsi B -> A)": {
       "main": [[{ "node": "Update Post Siap Review", "type": "main", "index": 0 }]]
     }
   },

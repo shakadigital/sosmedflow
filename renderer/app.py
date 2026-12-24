@@ -19,6 +19,8 @@ from PIL import Image, ImageDraw, ImageFont
 PORT = int(os.environ.get("RENDERER_PORT", "8788"))
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 GEMINI_IMAGE_MODEL = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-nano-banana-2.1")
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 
 WIDTH, HEIGHT = 1080, 1920
 FPS = 30
@@ -372,14 +374,39 @@ def render_video(payload: dict) -> dict:
             if used_gemini_count > 0
             else "python_ffmpeg_fallback"
         )
-        return {
+
+        public_url = ""
+        if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY:
+            upload_url = f"{SUPABASE_URL}/storage/v1/object/sosmedflow-media/videos/{post_id}.mp4"
+            up_res = requests.post(
+                upload_url,
+                headers={
+                    "apikey": SUPABASE_SERVICE_ROLE_KEY,
+                    "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+                    "Content-Type": "video/mp4",
+                    "x-upsert": "true",
+                },
+                data=mp4_bytes,
+                timeout=120,
+            )
+            if not up_res.ok:
+                return {
+                    "ok": False,
+                    "error": f"Supabase upload failed: HTTP {up_res.status_code} {up_res.text[:200]}",
+                }
+            public_url = f"{SUPABASE_URL}/storage/v1/object/public/sosmedflow-media/videos/{post_id}.mp4"
+
+        res_obj = {
             "ok": True,
             "postId": post_id,
             "modeUsed": mode_used,
             "durationSec": round(total_dur, 2),
             "sizeBytes": len(mp4_bytes),
-            "mp4Base64": base64.b64encode(mp4_bytes).decode("ascii"),
+            "publicUrl": public_url,
         }
+        if not public_url:
+            res_obj["mp4Base64"] = base64.b64encode(mp4_bytes).decode("ascii")
+        return res_obj
 
 
 class Handler(BaseHTTPRequestHandler):
