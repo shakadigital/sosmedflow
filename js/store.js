@@ -253,6 +253,7 @@ class Store {
   constructor() {
     this.listeners = new Set();
     this.ephemeralMedia = new Map(); // blob URL lokal (tidak disimpan ke localStorage)
+    this.ephemeralVo = new Map(); // data URL audio VO sementara per sesi
     this.state = this.load();
   }
 
@@ -317,6 +318,15 @@ class Store {
   getPlayableUrl(post) {
     if (!post) return '';
     return this.ephemeralMedia.get(post.id) || post.mediaUrl || '';
+  }
+
+  setLocalVo(postId, dataUrl) {
+    if (postId && dataUrl) this.ephemeralVo.set(postId, dataUrl);
+  }
+
+  getVoUrl(post) {
+    if (!post) return '';
+    return this.ephemeralVo.get(post.id) || '';
   }
 
   save() {

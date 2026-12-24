@@ -243,6 +243,7 @@ export function renderFullscreenPlayer(state, post, index, total) {
   const act = getActionMeta(post.actionRequest);
   const ch = state.channels.find((c) => c.id === post.channelId) || store.getActiveChannel();
   const playable = store.getPlayableUrl(post);
+  const voUrl = store.getVoUrl(post);
 
   return `
     <div class="player-stage">
@@ -256,6 +257,7 @@ export function renderFullscreenPlayer(state, post, index, total) {
               <p class="small" style="opacity:0.7;margin-top:16px;">Tambahkan file MP4 dari HP/laptop di tombol Edit untuk putar video asli</p>
             </div>`
       }
+      ${voUrl ? `<audio id="fs-vo-audio" src="${esc(voUrl)}" autoplay></audio>` : ''}
 
       <div class="player-tap-zone" data-action="player-toggle-play">
         <div id="player-pause-indicator" class="player-pause-indicator">
@@ -275,6 +277,14 @@ export function renderFullscreenPlayer(state, post, index, total) {
       </div>
 
       <aside class="player-rail">
+        ${
+          playable || voUrl
+            ? `<button class="rail-btn" id="player-mute-btn" data-action="player-toggle-mute" aria-label="Suara">
+                <span class="rail-icon" id="player-mute-icon">🔊</span>
+                <span id="player-mute-label">Suara</span>
+              </button>`
+            : ''
+        }
         <button class="rail-btn ai" data-action="send-webhook" data-id="${esc(post.id)}">
           <span class="rail-icon">✨</span>
           <span>n8n AI</span>

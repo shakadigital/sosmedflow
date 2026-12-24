@@ -137,15 +137,53 @@ function openPlayer(postId) {
   const closeBtn = playerOverlay.querySelector('.player-close-btn');
   if (closeBtn) closeBtn.focus();
 
-  // Coba request fullscreen native di HP bila didukung
+  // Coba play dengan suara; jika diblokir browser HP, fallback muted lalu tampilkan petunjuk
   const vid = document.getElementById('fs-video');
-  if (vid) vid.play().catch(() => {});
+  const voAudio = document.getElementById('fs-vo-audio');
+  if (vid) {
+    vid.muted = false;
+    vid.play().catch(() => {
+      vid.muted = true;
+      updateMuteButtonUI(true);
+      vid.play().catch(() => {});
+      showToast('Suara dibisukan browser — tap ikon 🔇 untuk menyalakan', 'info');
+    });
+  }
+  if (voAudio) {
+    voAudio.muted = false;
+    voAudio.play().catch(() => {});
+  }
+}
+
+function updateMuteButtonUI(muted) {
+  const icon = document.getElementById('player-mute-icon');
+  const label = document.getElementById('player-mute-label');
+  if (icon) icon.textContent = muted ? '🔇' : '🔊';
+  if (label) label.textContent = muted ? 'Bisukan' : 'Suara';
+}
+
+function togglePlayerMute() {
+  const vid = document.getElementById('fs-video');
+  const voAudio = document.getElementById('fs-vo-audio');
+  const currentMuted = vid ? vid.muted : voAudio ? voAudio.muted : false;
+  const nextMuted = !currentMuted;
+  if (vid) {
+    vid.muted = nextMuted;
+    if (!nextMuted && vid.paused) vid.play().catch(() => {});
+  }
+  if (voAudio) {
+    voAudio.muted = nextMuted;
+    if (!nextMuted && voAudio.paused) voAudio.play().catch(() => {});
+  }
+  updateMuteButtonUI(nextMuted);
 }
 
 function closePlayer() {
   stopMockTimer();
   const vid = document.getElementById('fs-video');
   if (vid) vid.pause();
+  const voAudio = document.getElementById('fs-vo-audio');
+  if (voAudio) voAudio.pause();
   uiState.activePlayerId = null;
   playerOverlay.classList.remove('open');
   playerOverlay.setAttribute('aria-hidden', 'true');
@@ -170,11 +208,16 @@ function togglePlayerPlay() {
   uiState.playerPlaying = !uiState.playerPlaying;
   const indicator = document.getElementById('player-pause-indicator');
   const video = document.getElementById('fs-video');
+  const voAudio = document.getElementById('fs-vo-audio');
   const mockBg = document.getElementById('fs-mock-bg');
 
   if (video) {
     if (uiState.playerPlaying) video.play().catch(() => {});
     else video.pause();
+  }
+  if (voAudio) {
+    if (uiState.playerPlaying) voAudio.play().catch(() => {});
+    else voAudio.pause();
   }
   if (mockBg) mockBg.classList.toggle('playing', uiState.playerPlaying);
   if (indicator) indicator.classList.toggle('visible', !uiState.playerPlaying);
@@ -307,6 +350,9 @@ function bindGlobalEvents() {
         case 'player-toggle-play':
           togglePlayerPlay();
           return;
+        case 'player-toggle-mute':
+          togglePlayerMute();
+          return;
         case 'player-prev':
           stepPlayer(-1);
           return;
@@ -342,6 +388,7 @@ function bindGlobalEvents() {
             showToast(res.message, res.ok ? 'ok' : res.simulated ? 'warn' : 'error');
             const audioUrl = res.responseData?.result?.voAudioDataUrl || res.responseData?.dataUrl || '';
             if (audioUrl && audioUrl.startsWith('data:audio/')) {
+              store.setLocalVo(post.id, audioUrl);
               openModal(
                 'Hasil Voice Over (Gemini TTS)',
                 `<p class="muted small mb">${esc(post.title)}</p>
