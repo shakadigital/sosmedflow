@@ -333,6 +333,28 @@ function bindGlobalEvents() {
           refreshPlayerIfOpen(id);
           return;
         }
+        case 'req-vo': {
+          const post = store.state.posts.find((p) => p.id === id);
+          if (!post) return;
+          await withBusyButton(actionEl, async () => {
+            showToast('Membuat Voice Over via Gemini TTS di n8n...', 'info');
+            const res = await triggerPostWebhook(post, 'agent.generate_vo', 'vo_generator');
+            showToast(res.message, res.ok ? 'ok' : res.simulated ? 'warn' : 'error');
+            const audioUrl = res.responseData?.result?.voAudioDataUrl || res.responseData?.dataUrl || '';
+            if (audioUrl && audioUrl.startsWith('data:audio/')) {
+              openModal(
+                'Hasil Voice Over (Gemini TTS)',
+                `<p class="muted small mb">${esc(post.title)}</p>
+                 <audio controls autoplay style="width:100%;margin-bottom:12px;" src="${esc(audioUrl)}"></audio>
+                 <div class="modal-footer">
+                   <a class="btn btn-primary" href="${esc(audioUrl)}" download="vo-${esc(post.id)}.wav">Unduh WAV</a>
+                   <button class="btn btn-ghost" data-action="close-modal">Tutup</button>
+                 </div>`
+              );
+            }
+          });
+          return;
+        }
         case 'req-approve': {
           store.setPostAction(id, { status: 'scheduled', actionRequest: 'ready_publish' }, 'Video disetujui & dijadwalkan');
           closeModal();

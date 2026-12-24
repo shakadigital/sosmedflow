@@ -14,9 +14,11 @@ services:
       - WEBHOOK_URL=${WEBHOOK_URL:-http://localhost:5678/}
       - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:-ganti-dengan-string-acak-minimal-32-karakter}
       - N8N_SECURE_COOKIE=${N8N_SECURE_COOKIE:-false}
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
       - EXECUTIONS_DATA_PRUNE=true
       - EXECUTIONS_DATA_MAX_AGE=168
       - SOSMEDFLOW_WEBHOOK_SECRET=${SOSMEDFLOW_WEBHOOK_SECRET:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - NODE_FUNCTION_ALLOW_BUILTIN=*
     volumes:
       - n8n_data:/home/node/.n8n

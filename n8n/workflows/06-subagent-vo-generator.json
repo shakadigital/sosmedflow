@@ -1,0 +1,81 @@
+{
+  "name": "06 - Sub-Agent VO Generator (Gemini TTS)",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "trigger-vo-06",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [220, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst rawQuery = typeof input === 'string' ? input : (input.query || input.script || input.text || input.caption || '');\nconst cleanText = String(rawQuery).trim() || 'Halo kreator, ini adalah preview suara dari SosmedFlow Studio.';\nconst voice = String(input.voice || 'Kore').trim();\nconst style = String(input.style || 'warm, clear, engaging Indonesian narrator').trim();\nconst model = String(input.model || 'gemini-3.8-flash-tts').trim();\n\nconst requestBody = {\n  model,\n  store: false,\n  input: [\n    {\n      type: 'user_input',\n      content: [\n        {\n          type: 'text',\n          text: cleanText,\n          annotations: [\n            {\n              type: 'speech_metadata',\n              style,\n              speaker: voice\n            }\n          ]\n        }\n      ]\n    }\n  ],\n  response_format: {\n    type: 'audio'\n  },\n  generation_config: {\n    speech_config: [\n      {\n        voice\n      }\n    ]\n  }\n};\n\nreturn [{\n  json: {\n    model,\n    voice,\n    style,\n    textLength: cleanText.length,\n    requestBody\n  }\n}];"
+      },
+      "id": "code-prep-vo-06",
+      "name": "Normalisasi Input VO",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/interactions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $env.GEMINI_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.requestBody) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "http-gemini-tts-06",
+      "name": "Gemini TTS API (v1beta)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst prep = $('Normalisasi Input VO').first().json;\nconst steps = Array.isArray(resp.steps) ? resp.steps : [];\n\nlet audioData = '';\nlet mimeType = 'audio/wav';\n\nfor (const step of steps) {\n  if (step.type !== 'model_output') continue;\n  const content = Array.isArray(step.content) ? step.content : [];\n  for (const item of content) {\n    if (item.type === 'audio' && item.data) {\n      audioData = item.data;\n      mimeType = item.mime_type || 'audio/wav';\n    }\n  }\n}\n\nif (!audioData) {\n  return [{\n    json: {\n      ok: false,\n      error: 'Gemini TTS tidak mengembalikan data audio.',\n      status: resp.status || 'failed'\n    }\n  }];\n}\n\nconst sizeBytes = Math.floor((audioData.length * 3) / 4);\nreturn [{\n  json: {\n    ok: true,\n    model: prep.model,\n    voice: prep.voice,\n    style: prep.style,\n    mimeType,\n    sizeBytes,\n    audioBase64: audioData,\n    dataUrl: `data:${mimeType};base64,${audioData}`\n  }\n}];"
+      },
+      "id": "code-out-vo-06",
+      "name": "Ekstrak Audio WAV",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [980, 260]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [[{ "node": "Normalisasi Input VO", "type": "main", "index": 0 }]]
+    },
+    "Normalisasi Input VO": {
+      "main": [[{ "node": "Gemini TTS API (v1beta)", "type": "main", "index": 0 }]]
+    },
+    "Gemini TTS API (v1beta)": {
+      "main": [[{ "node": "Ekstrak Audio WAV", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Jakarta"
+  },
+  "pinData": {}
+}

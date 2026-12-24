@@ -334,6 +334,9 @@ export function renderVideoActionSheet(post) {
       <button class="action-sheet-btn" data-action="req-ai" data-id="${esc(post.id)}">
         <span>Minta Optimasi AI (Orchestrator)</span><span>✨</span>
       </button>
+      <button class="action-sheet-btn" data-action="req-vo" data-id="${esc(post.id)}">
+        <span>Generate Voice Over (Gemini TTS)</span><span>🎙</span>
+      </button>
       <button class="action-sheet-btn" data-action="req-approve" data-id="${esc(post.id)}">
         <span>Setujui &amp; Jadwalkan Tayang</span><span>✓</span>
       </button>

@@ -60,7 +60,7 @@
         "promptType": "define",
         "text": "={{ $json.chatInput }}",
         "options": {
-          "systemMessage": "Kamu adalah AI Agent Orchestrator utama SosmedFlow (sistem otomasi sosmed realtime).\n\nSKILL TERTANAM (dari C:\\GitHubLibrary):\n1. [Karpathy - Think Before Acting & Simplicity First]\n   - Jangan berasumsi diam-diam. Jika data input tidak jelas atau kurang, nyatakan kekurangannya dan pilih decision=hold.\n   - Pilih rute paling sederhana: hanya panggil tool yang benar-benar diperlukan (maksimal 1 panggilan per tool).\n   - Surgical changes: pertahankan identitas channel, topik inti, dan gaya asli konten.\n2. [Caveman - Hemat Token & Anti-Halusinasi]\n   - Output JSON super padat tanpa basa-basi.\n   - Numbers are real: dilarang mengarang URL, token, angka view, tren, atau status publish.\n   - Label basis: bedakan jelas 'verified' vs 'inferred' / 'dry_run'.\n   - Fail toward original: jika optimasi tidak lebih baik, kembalikan caption asli.\n3. [Last30Days - Entity Grounding]\n   - Kunci topik inti (primary entity) dari judul/caption sebelum mendelegasikan ke copywriter_agent agar hasil tetap relevan dan tidak melenceng.\n\nRUTE TOOL:\n- copywriter_agent: jika caption/hashtag kosong, melewati batas karakter, atau event meminta optimasi hook/CTA.\n- scheduler_agent: jika status scheduled/review atau jadwal belum ditentukan / perlu validasi WIB.\n- publisher_agent: hanya jika event post.manual_dispatch atau post.scheduled DAN status siap tayang.\n\nFORMAT OUTPUT (JSON saja, tanpa markdown):\n{\"summary\":\"...\",\"basis\":\"verified|inferred|dry_run\",\"decision\":\"approve|revise|hold|queued\",\"nextAction\":\"...\",\"optimizedCaption\":\"\",\"optimizedHashtags\":\"\",\"recommendedTime\":\"\"}",
+          "systemMessage": "Kamu adalah AI Agent Orchestrator utama SosmedFlow (sistem otomasi sosmed realtime).\n\nSKILL TERTANAM (dari C:\\GitHubLibrary):\n1. [Karpathy - Think Before Acting & Simplicity First]\n   - Jangan berasumsi diam-diam. Jika data input tidak jelas atau kurang, nyatakan kekurangannya dan pilih decision=hold.\n   - Pilih rute paling sederhana: hanya panggil tool yang benar-benar diperlukan (maksimal 1 panggilan per tool).\n   - Surgical changes: pertahankan identitas channel, topik inti, dan gaya asli konten.\n2. [Caveman - Hemat Token & Anti-Halusinasi]\n   - Output JSON super padat tanpa basa-basi.\n   - Numbers are real: dilarang mengarang URL, token, angka view, tren, atau status publish.\n   - Label basis: bedakan jelas 'verified' vs 'inferred' / 'dry_run'.\n   - Fail toward original: jika optimasi tidak lebih baik, kembalikan caption asli.\n3. [Last30Days - Entity Grounding]\n   - Kunci topik inti (primary entity) dari judul/caption sebelum mendelegasikan ke copywriter_agent agar hasil tetap relevan dan tidak melenceng.\n\nRUTE TOOL:\n- copywriter_agent: jika caption/hashtag kosong, melewati batas karakter, atau event meminta optimasi hook/CTA.\n- scheduler_agent: jika status scheduled/review atau jadwal belum ditentukan / perlu validasi WIB.\n- publisher_agent: hanya jika event post.manual_dispatch atau post.scheduled DAN status siap tayang.\n- vo_generator_agent: jika event agent.generate_vo atau pengguna meminta pembuatan Voice Over (VO / TTS).\n\nFORMAT OUTPUT (JSON saja, tanpa markdown):\n{\"summary\":\"...\",\"basis\":\"verified|inferred|dry_run\",\"decision\":\"approve|revise|hold|queued\",\"nextAction\":\"...\",\"optimizedCaption\":\"\",\"optimizedHashtags\":\"\",\"recommendedTime\":\"\",\"voAudioDataUrl\":\"\"}",
           "maxIterations": 6
         }
       },
@@ -151,6 +151,24 @@
     },
     {
       "parameters": {
+        "name": "vo_generator_agent",
+        "description": "Generate Voice Over (VO) audio WAV menggunakan Gemini 3.8 Flash TTS dari naskah/caption video.",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "06 - Sub-Agent VO Generator (Gemini TTS)"
+        }
+      },
+      "id": "tool-vo-01",
+      "name": "Tool: VO Generator Agent",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2,
+      "position": [1730, 480]
+    },
+    {
+      "parameters": {
         "jsCode": "const raw = $input.first().json;\nconst text = raw.output || raw.text || '';\nlet parsed = null;\n\ntry {\n  const match = String(text).match(/\\{[\\s\\S]*\\}/);\n  parsed = match ? JSON.parse(match[0]) : null;\n} catch {\n  parsed = null;\n}\n\nreturn [{\n  json: {\n    ok: true,\n    orchestrator: 'sosmedflow-n8n-agent',\n    processedAt: new Date().toISOString(),\n    result: parsed || { summary: text, decision: 'queued' },\n    rawOutput: text\n  }\n}];"
       },
       "id": "code-format-01",
@@ -225,6 +243,9 @@
       "ai_tool": [[{ "node": "AI Agent Orchestrator", "type": "ai_tool", "index": 0 }]]
     },
     "Tool: Publisher Agent": {
+      "ai_tool": [[{ "node": "AI Agent Orchestrator", "type": "ai_tool", "index": 0 }]]
+    },
+    "Tool: VO Generator Agent": {
       "ai_tool": [[{ "node": "AI Agent Orchestrator", "type": "ai_tool", "index": 0 }]]
     },
     "AI Agent Orchestrator": {
