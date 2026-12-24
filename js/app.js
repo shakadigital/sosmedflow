@@ -394,6 +394,7 @@ function bindGlobalEvents() {
         case 'req-ai': {
           const post = store.setPostAction(id, { actionRequest: 'optimize_ai' }, 'Meminta optimasi AI Orchestrator');
           if (!post) return;
+          upsertCloudPost(post).catch(() => {});
           closeModal();
           showToast('Permintaan AI dicatat. Mengirim ke n8n...', 'info');
           const res = await triggerPostWebhook(post, 'agent.optimize_request', 'action_req_ai');
@@ -420,6 +421,8 @@ function bindGlobalEvents() {
                    <button class="btn btn-ghost" data-action="close-modal">Tutup</button>
                  </div>`
               );
+            } else if (res.ok) {
+              await syncFromCloud(true);
             }
           });
           return;
@@ -554,6 +557,7 @@ function bindGlobalEvents() {
             return;
           }
           store.deleteChannel(id);
+          deleteCloudChannel(id).catch(() => {});
           return;
         case 'clear-logs':
           store.clearLogs();
@@ -600,7 +604,11 @@ function bindGlobalEvents() {
     const el = e.target;
     const action = el.getAttribute?.('data-action');
     if (action === 'toggle-rule') { store.toggleRule(el.getAttribute('data-id')); return; }
-    if (action === 'toggle-channel') { store.toggleChannel(el.getAttribute('data-id')); return; }
+    if (action === 'toggle-channel') {
+      const ch = store.toggleChannel(el.getAttribute('data-id'));
+      if (ch) upsertCloudChannel(ch).catch(() => {});
+      return;
+    }
 
     if (el.id === 'channel-switcher') {
       store.updateSettings({ activeChannelId: el.value });
@@ -638,7 +646,8 @@ function bindGlobalEvents() {
 
   document.addEventListener('submit', async (e) => {
     const form = e.target;
-    if (form.id === 'post-form') {
+    const formId = form?.getAttribute?.('id');
+    if (formId === 'post-form') {
       e.preventDefault();
       const fd = new FormData(form);
       const data = Object.fromEntries(fd.entries());
@@ -674,7 +683,7 @@ function bindGlobalEvents() {
         const res = await triggerPostWebhook(post, 'post.scheduled', autoRule.name);
         showToast(res.message, res.ok ? 'ok' : 'warn');
       }
-    } else if (form.id === 'webhook-form') {
+    } else if (formId === 'webhook-form') {
       e.preventDefault();
       const fd = new FormData(form);
       store.updateSettings({
@@ -682,7 +691,7 @@ function bindGlobalEvents() {
         webhookSecret: String(fd.get('webhookSecret') || '').trim()
       });
       showToast('Endpoint webhook disimpan', 'ok');
-    } else if (form.id === 'supabase-form') {
+    } else if (formId === 'supabase-form') {
       e.preventDefault();
       const fd = new FormData(form);
       store.updateSettings({
@@ -690,7 +699,7 @@ function bindGlobalEvents() {
         supabaseAnonKey: String(fd.get('supabaseAnonKey') || '').trim()
       });
       await syncFromCloud(false);
-    } else if (form.id === 'workspace-form') {
+    } else if (formId === 'workspace-form') {
       e.preventDefault();
       const fd = new FormData(form);
       store.updateSettings({
@@ -698,17 +707,18 @@ function bindGlobalEvents() {
         defaultTimezone: String(fd.get('defaultTimezone') || 'Asia/Jakarta')
       });
       showToast('Profil studio disimpan', 'ok');
-    } else if (form.id === 'channel-form') {
+    } else if (formId === 'channel-form') {
       e.preventDefault();
       const fd = new FormData(form);
-      store.addChannel({
+      const newCh = store.addChannel({
         name: String(fd.get('name') || ''),
         handle: String(fd.get('handle') || ''),
         platform: String(fd.get('platform') || 'instagram')
       });
+      if (newCh) upsertCloudChannel(newCh).catch(() => {});
       form.reset();
       showToast('Channel ditambahkan', 'ok');
-    } else if (form.id === 'template-form') {
+    } else if (formId === 'template-form') {
       e.preventDefault();
       const fd = new FormData(form);
       store.addTemplate({

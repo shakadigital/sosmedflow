@@ -479,6 +479,7 @@ class Store {
     };
     this.state.channels.push(newCh);
     this.addLog('info', `Channel baru ditambahkan: ${newCh.name}`);
+    return newCh;
   }
 
   deleteChannel(id) {
@@ -491,9 +492,10 @@ class Store {
 
   toggleChannel(id) {
     const ch = this.state.channels.find((c) => c.id === id);
-    if (!ch) return;
+    if (!ch) return null;
     ch.active = !ch.active;
     this.save();
+    return ch;
   }
 
   addTemplate(tpl) {

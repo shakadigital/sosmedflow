@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sosmedflow-v4';
+const CACHE_NAME = 'sosmedflow-v5';
 const ASSETS = [
   './',
   './index.html',
