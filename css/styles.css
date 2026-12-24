@@ -742,16 +742,69 @@ body.no-scroll {
 }
 
 .player-mock-bg.playing {
-  animation: subtleZoom 10s ease-in-out infinite alternate;
+  animation: kenBurnsPan 12s ease-in-out infinite alternate;
 }
 
-@keyframes subtleZoom {
-  from { transform: scale(1); }
-  to { transform: scale(1.06); }
+.player-ambient-glow {
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(251, 191, 36, 0.28) 0%, rgba(251, 191, 36, 0) 70%);
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: lampPulse 4.5s ease-in-out infinite;
+}
+
+.player-particles span {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(253, 224, 71, 0.55);
+  box-shadow: 0 0 10px rgba(253, 224, 71, 0.65);
+  pointer-events: none;
+  animation: floatDust 7s ease-in-out infinite;
+}
+.player-particles span:nth-child(1) { left: 22%; top: 58%; animation-delay: 0s; }
+.player-particles span:nth-child(2) { left: 74%; top: 44%; animation-delay: 1.8s; width: 4px; height: 4px; }
+.player-particles span:nth-child(3) { left: 38%; top: 32%; animation-delay: 3.1s; width: 5px; height: 5px; }
+.player-particles span:nth-child(4) { left: 66%; top: 68%; animation-delay: 4.4s; width: 4px; height: 4px; }
+
+.player-safe-caption {
+  margin-top: 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  max-width: 320px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #f8fafc;
+}
+
+@keyframes kenBurnsPan {
+  0% { transform: scale(1) translate3d(0, 0, 0); }
+  50% { transform: scale(1.06) translate3d(-1.5%, -1%, 0); }
+  100% { transform: scale(1.09) translate3d(1.5%, 1%, 0); }
+}
+
+@keyframes lampPulse {
+  0%, 100% { opacity: 0.45; transform: translateX(-50%) scale(0.95); }
+  50% { opacity: 0.9; transform: translateX(-50%) scale(1.12); }
+}
+
+@keyframes floatDust {
+  0%, 100% { transform: translateY(0) translateX(0); opacity: 0.25; }
+  50% { transform: translateY(-28px) translateX(10px); opacity: 0.85; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .player-mock-bg.playing {
+  .player-mock-bg.playing,
+  .player-ambient-glow,
+  .player-particles span {
     animation: none;
   }
 }

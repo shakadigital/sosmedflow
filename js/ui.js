@@ -254,10 +254,12 @@ export function renderFullscreenPlayer(state, post, index, total) {
         playable
           ? `<video id="fs-video" class="player-video" src="${esc(playable)}" playsinline loop autoplay></video>`
           : `<div id="fs-mock-bg" class="player-mock-bg playing" style="background:${esc(post.coverStyle || '#111827')}">
-              <span class="tt-status-chip" style="font-size:12px;padding:4px 10px;">Preview Render · ${esc(post.format)}</span>
-              <div class="player-mock-title">${esc(post.title)}</div>
-              <p class="player-mock-caption">${esc(post.caption || 'Belum ada caption. Gunakan AI Agent untuk optimasi otomatis.')}</p>
-              <p class="small" style="opacity:0.7;margin-top:16px;">Tambahkan file MP4 dari HP/laptop di tombol Edit untuk putar video asli</p>
+              <div class="player-ambient-glow" aria-hidden="true"></div>
+              <div class="player-particles" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+              <span class="tt-status-chip" style="font-size:12px;padding:4px 10px;position:relative;z-index:2;">Preview Render · ${esc(post.format)}</span>
+              <div class="player-mock-title" style="position:relative;z-index:2;">${esc(post.title)}</div>
+              <div class="player-safe-caption" style="position:relative;z-index:2;">${esc(post.caption || 'Belum ada caption. Gunakan AI Agent untuk optimasi otomatis.')}</div>
+              <p class="small" style="opacity:0.7;margin-top:14px;position:relative;z-index:2;">Tambahkan file MP4 dari HP/laptop di tombol Edit untuk putar video asli</p>
             </div>`
       }
       ${voUrl ? `<audio id="fs-vo-audio" src="${esc(voUrl)}" autoplay></audio>` : ''}
