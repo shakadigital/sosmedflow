@@ -65,17 +65,27 @@ function applyTheme(theme) {
   if (metaTheme) metaTheme.setAttribute('content', theme === 'light' ? '#ffffff' : '#0f0f0f');
 }
 
+let lastModalTrigger = null;
+let lastPlayerTrigger = null;
+
 function openModal(title, html) {
+  lastModalTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   modalTitle.textContent = title;
   modalBody.innerHTML = html;
   modalBackdrop.classList.add('open');
   modalBackdrop.setAttribute('aria-hidden', 'false');
+  const firstFocus = modalBackdrop.querySelector('input, select, textarea, button');
+  if (firstFocus) firstFocus.focus();
 }
 
 function closeModal() {
   modalBackdrop.classList.remove('open');
   modalBackdrop.setAttribute('aria-hidden', 'true');
   modalBody.innerHTML = '';
+  if (lastModalTrigger && document.contains(lastModalTrigger)) {
+    lastModalTrigger.focus();
+  }
+  lastModalTrigger = null;
 }
 
 function stopMockTimer() {
@@ -110,6 +120,9 @@ function startPlayerProgress() {
 function openPlayer(postId) {
   const idx = store.state.posts.findIndex((p) => p.id === postId);
   if (idx < 0) return;
+  if (!uiState.activePlayerId && document.activeElement instanceof HTMLElement) {
+    lastPlayerTrigger = document.activeElement;
+  }
   closeModal();
   uiState.activePlayerId = postId;
   uiState.playerPlaying = true;
@@ -120,6 +133,9 @@ function openPlayer(postId) {
   playerOverlay.setAttribute('aria-hidden', 'false');
   document.body.classList.add('no-scroll');
   startPlayerProgress();
+
+  const closeBtn = playerOverlay.querySelector('.player-close-btn');
+  if (closeBtn) closeBtn.focus();
 
   // Coba request fullscreen native di HP bila didukung
   const vid = document.getElementById('fs-video');
@@ -135,6 +151,10 @@ function closePlayer() {
   playerOverlay.setAttribute('aria-hidden', 'true');
   playerOverlay.innerHTML = '';
   document.body.classList.remove('no-scroll');
+  if (lastPlayerTrigger && document.contains(lastPlayerTrigger)) {
+    lastPlayerTrigger.focus();
+  }
+  lastPlayerTrigger = null;
 }
 
 function stepPlayer(delta) {
@@ -166,7 +186,8 @@ function updateHeaderMeta() {
     headerAvatarBtn.textContent = (ch?.name || 'S').charAt(0).toUpperCase();
   }
   if (notifDot) {
-    const due = getDueScheduledPosts().length;
+    const dueRule = store.state.rules.find((r) => r.id === 'rule_due_reminder');
+    const due = dueRule?.enabled ? getDueScheduledPosts().length : 0;
     const needAct = store.state.posts.some((p) => p.actionRequest === 'need_review' || p.actionRequest === 'revision');
     notifDot.hidden = !(due > 0 || needAct);
   }
@@ -241,6 +262,22 @@ function downloadJSON() {
   a.click();
   URL.revokeObjectURL(url);
   showToast('Backup JSON berhasil diunduh', 'ok');
+}
+
+async function withBusyButton(btn, fn) {
+  if (!btn || btn.disabled) return;
+  const prevText = btn.textContent;
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  try {
+    await fn();
+  } finally {
+    if (document.contains(btn)) {
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
+      if (btn.textContent !== prevText && prevText) btn.textContent = prevText;
+    }
+  }
 }
 
 function refreshPlayerIfOpen(id) {
@@ -357,20 +394,24 @@ function bindGlobalEvents() {
         case 'send-webhook': {
           const post = store.state.posts.find((p) => p.id === id);
           if (!post) return;
-          showToast('Mengirim ke n8n Orchestrator...');
-          const res = await triggerPostWebhook(post, 'post.manual_dispatch', 'manual');
-          showToast(res.message, res.ok ? 'ok' : res.simulated ? 'warn' : 'error');
+          await withBusyButton(actionEl, async () => {
+            showToast('Mengirim ke n8n Orchestrator...');
+            const res = await triggerPostWebhook(post, 'post.manual_dispatch', 'manual');
+            showToast(res.message, res.ok ? 'ok' : res.simulated ? 'warn' : 'error');
+          });
           return;
         }
         case 'test-webhook': {
-          const sample = store.state.posts[0];
-          const res = await triggerPostWebhook(sample, 'webhook.test', 'test_button');
-          showToast(res.message, res.ok ? 'ok' : res.simulated ? 'warn' : 'error');
-          openModal(
-            'Hasil Test Payload JSON',
-            `<pre class="code-box">${esc(JSON.stringify(res.payload, null, 2))}</pre>
-             <div class="modal-footer"><button class="btn btn-primary" data-action="close-modal">Tutup</button></div>`
-          );
+          await withBusyButton(actionEl, async () => {
+            const sample = store.state.posts[0];
+            const res = await triggerPostWebhook(sample, 'webhook.test', 'test_button');
+            showToast(res.message, res.ok ? 'ok' : res.simulated ? 'warn' : 'error');
+            openModal(
+              'Hasil Test Payload JSON',
+              `<pre class="code-box">${esc(JSON.stringify(res.payload, null, 2))}</pre>
+               <div class="modal-footer"><button class="btn btn-primary" data-action="close-modal">Tutup</button></div>`
+            );
+          });
           return;
         }
         case 'preview-payload': {
@@ -497,7 +538,7 @@ function bindGlobalEvents() {
       if (localFile) {
         const blobUrl = URL.createObjectURL(localFile);
         store.setLocalVideo(post.id, blobUrl, localFile.size);
-        showToast('Video lokal siap diputar fullscreen!', 'ok');
+        showToast('Video lokal siap diputar (hanya tersimpan selama sesi aktif).', 'ok');
       } else {
         showToast('Video disimpan', 'ok');
       }
@@ -558,6 +599,12 @@ function bindGlobalEvents() {
       stepPlayer(1);
     } else if (uiState.activePlayerId && e.key === 'ArrowUp') {
       stepPlayer(-1);
+    } else if ((e.key === 'Enter' || e.key === ' ') && e.target instanceof HTMLElement) {
+      const interactive = e.target.closest('[role="button"][data-action]');
+      if (interactive && interactive === e.target) {
+        e.preventDefault();
+        interactive.click();
+      }
     }
   });
 

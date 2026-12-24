@@ -7,8 +7,21 @@
 import { store } from './store.js';
 
 export function buildWebhookPayload(post, event = 'post.dispatch', ruleName = 'manual') {
-  const channel = store.state.channels.find((c) => c.id === post.channelId) || null;
-  const fullCaption = [post.caption?.trim(), post.hashtags?.trim()]
+  const target = post || {
+    id: 'sample_post',
+    channelId: store.state.settings.activeChannelId,
+    title: 'Sample Video',
+    platform: 'tiktok',
+    format: 'Short Video 9:16',
+    status: 'draft',
+    scheduledAt: null,
+    caption: '',
+    hashtags: '',
+    mediaUrl: null,
+    notes: ''
+  };
+  const channel = store.state.channels.find((c) => c.id === target.channelId) || null;
+  const fullCaption = [target.caption?.trim(), target.hashtags?.trim()]
     .filter(Boolean)
     .join('\n\n');
 
@@ -25,19 +38,19 @@ export function buildWebhookPayload(post, event = 'post.dispatch', ruleName = 'm
           handle: channel.handle,
           platform: channel.platform
         }
-      : { platform: post.platform },
+      : { platform: target.platform },
     post: {
-      id: post.id,
-      title: post.title,
-      platform: post.platform,
-      format: post.format,
-      status: post.status,
-      scheduledAt: post.scheduledAt || null,
-      caption: post.caption || '',
-      hashtags: post.hashtags || '',
+      id: target.id,
+      title: target.title,
+      platform: target.platform,
+      format: target.format,
+      status: target.status,
+      scheduledAt: target.scheduledAt || null,
+      caption: target.caption || '',
+      hashtags: target.hashtags || '',
       fullCaption,
-      mediaUrl: post.mediaUrl || null,
-      notes: post.notes || ''
+      mediaUrl: target.mediaUrl || null,
+      notes: target.notes || ''
     }
   };
 }
@@ -49,6 +62,21 @@ export async function dispatchWebhook(payload) {
       ok: false,
       simulated: true,
       message: 'URL Webhook belum diisi. Payload hanya disimulasikan secara lokal.'
+    };
+  }
+
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(url);
+  } catch {
+    return { ok: false, message: 'Format URL Webhook tidak valid.' };
+  }
+
+  const isLocalhost = parsedUrl.hostname === 'localhost' || parsedUrl.hostname === '127.0.0.1';
+  if (parsedUrl.protocol !== 'https:' && !(parsedUrl.protocol === 'http:' && isLocalhost)) {
+    return {
+      ok: false,
+      message: 'URL Webhook harus menggunakan HTTPS (kecuali localhost).'
     };
   }
 

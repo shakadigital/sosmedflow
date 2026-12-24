@@ -228,6 +228,27 @@ export function createSeedState() {
   };
 }
 
+function sanitizeCoverStyle(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '#1f2937';
+  if (/^#[0-9a-fA-F]{3,8}$/.test(raw)) return raw;
+  if (/^linear-gradient\([0-9a-zA-Z#%,.\s()-]+\)$/.test(raw) && !/url\(|expression\(|;/i.test(raw)) {
+    return raw;
+  }
+  return '#1f2937';
+}
+
+function sanitizeMediaUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : '';
+  } catch {
+    return '';
+  }
+}
+
 class Store {
   constructor() {
     this.listeners = new Set();
@@ -252,11 +273,18 @@ class Store {
     if (!channels.some((c) => c.id === settings.activeChannelId)) {
       settings.activeChannelId = channels[0].id;
     }
+    const posts = Array.isArray(data.posts)
+      ? data.posts.map((p) => ({
+          ...p,
+          coverStyle: sanitizeCoverStyle(p?.coverStyle),
+          mediaUrl: sanitizeMediaUrl(p?.mediaUrl)
+        }))
+      : seed.posts;
     return {
       version: 2,
       settings,
       channels,
-      posts: Array.isArray(data.posts) ? data.posts : seed.posts,
+      posts,
       templates: Array.isArray(data.templates) ? data.templates : seed.templates,
       rules: Array.isArray(data.rules) ? data.rules : seed.rules,
       logs: Array.isArray(data.logs) ? data.logs.slice(0, 80) : seed.logs
@@ -470,11 +498,20 @@ class Store {
   }
 
   exportJSON() {
-    return JSON.stringify({ ...this.state, exportedAt: new Date().toISOString() }, null, 2);
+    const { webhookSecret, ...safeSettings } = this.state.settings;
+    return JSON.stringify(
+      { ...this.state, settings: safeSettings, exportedAt: new Date().toISOString() },
+      null,
+      2
+    );
   }
 
   importJSON(jsonText) {
-    this.state = this.normalize(JSON.parse(jsonText));
+    const parsed = JSON.parse(jsonText);
+    const prevSecret = this.state.settings.webhookSecret || '';
+    const next = this.normalize(parsed);
+    next.settings.webhookSecret = prevSecret;
+    this.state = next;
     this.addLog('success', 'Backup JSON berhasil diimpor', `Total ${this.state.posts.length} video`);
   }
 

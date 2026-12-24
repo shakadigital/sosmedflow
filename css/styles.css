@@ -750,6 +750,17 @@ body.no-scroll {
   to { transform: scale(1.06); }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .player-mock-bg.playing {
+    animation: none;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
 .player-mock-title {
   font-size: 24px;
   font-weight: 900;
@@ -1192,7 +1203,7 @@ body.no-scroll {
 .cal-weekdays span { text-align: center; font-size: 12px; color: var(--muted); font-weight: 600; padding: 4px 0; }
 .cal-cell { min-height: 86px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
 .cal-empty { background: transparent; border-color: transparent; }
-.cal-today { border-color: #fff; }
+.cal-today { border-color: var(--text); }
 .cal-day-head { display: flex; justify-content: space-between; align-items: center; }
 .cal-day-num { font-size: 12px; font-weight: 700; }
 .cal-add { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 15px; }

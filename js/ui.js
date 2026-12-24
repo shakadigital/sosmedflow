@@ -40,23 +40,24 @@ function renderThumbVisual(post) {
   if (playable) {
     return `<video src="${esc(playable)}" muted playsinline preload="metadata"></video>`;
   }
-  return `<div class="tt-tile-poster" style="background:${post.coverStyle || '#1f2937'}">
+  return `<div class="tt-tile-poster" style="background:${esc(post.coverStyle || '#1f2937')}">
     <span class="tt-tile-poster-title">${esc(post.title)}</span>
   </div>`;
 }
 
 export function renderDashboard(state) {
   const ch = store.getActiveChannel();
+  const channelPosts = state.posts.filter((p) => !ch?.id || p.channelId === ch.id);
   const counts = { draft: 0, review: 0, scheduled: 0, published: 0 };
   let totalViews = 0;
-  for (const p of state.posts) {
+  for (const p of channelPosts) {
     counts[p.status] = (counts[p.status] || 0) + 1;
     totalViews += Number(p.views || 0);
   }
-  const needAction = state.posts.filter(
+  const needAction = channelPosts.filter(
     (p) => p.status !== 'published' && (p.actionRequest === 'need_review' || p.actionRequest === 'optimize_ai' || p.actionRequest === 'revision')
   ).length;
-  const recent = [...state.posts].slice(0, 5);
+  const recent = [...channelPosts].slice(0, 5);
   const dueCount = getDueScheduledPosts().length;
   const initial = (ch?.name || 'S').charAt(0).toUpperCase();
 
@@ -71,8 +72,8 @@ export function renderDashboard(state) {
             )
             .join('')}
         </select>
-        <div class="studio-big-num">${state.posts.length}</div>
-        <div class="studio-big-label">Total video di studio · ${needAction} perlu aksi</div>
+        <div class="studio-big-num">${channelPosts.length}</div>
+        <div class="studio-big-label">Total video di channel · ${needAction} perlu aksi</div>
       </div>
     </section>
 
@@ -105,16 +106,16 @@ export function renderDashboard(state) {
           const act = getActionMeta(p.actionRequest);
           const playable = store.getPlayableUrl(p);
           return `
-            <article class="yt-card" data-action="play-video" data-id="${esc(p.id)}">
+            <article class="yt-card" role="button" tabindex="0" aria-label="Putar ${esc(p.title)}" data-action="play-video" data-id="${esc(p.id)}">
               <div class="yt-card-top">
-                <div class="yt-thumb" style="background:${p.coverStyle || '#1f2937'}">
+                <div class="yt-thumb" style="background:${esc(p.coverStyle || '#1f2937')}">
                   ${playable ? `<video src="${esc(playable)}" muted playsinline preload="metadata"></video>` : `<span>${esc(pl.short)}</span>`}
                 </div>
                 <div class="yt-info">
                   <div class="yt-title">${esc(p.title)}</div>
                   <div class="yt-sub">${esc(st.label)} · ${esc(p.format)} · ${esc(formatDateTimeID(p.scheduledAt))}</div>
                 </div>
-                <button class="icon-btn" data-action="video-actions" data-id="${esc(p.id)}" title="Permintaan aksi">⋮</button>
+                <button class="icon-btn" data-action="video-actions" data-id="${esc(p.id)}" title="Permintaan aksi" aria-label="Permintaan aksi untuk ${esc(p.title)}">⋮</button>
               </div>
               <div class="yt-metrics">
                 <div class="yt-metric-group">
@@ -122,7 +123,7 @@ export function renderDashboard(state) {
                   <span class="yt-metric">♥ ${fmtNum(p.likes || 0)}</span>
                   <span class="yt-metric">💬 ${fmtNum(p.comments || 0)}</span>
                 </div>
-                <span class="pill" style="color:${act.color};background:rgba(255,255,255,0.06)">${esc(act.label)}</span>
+                <span class="pill" style="color:${act.color};background:var(--surface-2);border:1px solid var(--border)">${esc(act.label)}</span>
               </div>
             </article>
           `;
@@ -135,15 +136,16 @@ export function renderDashboard(state) {
 export function renderVideoGrid(state, activeTab = 'all') {
   const ch = store.getActiveChannel();
   const initial = (ch?.name || 'S').charAt(0).toUpperCase();
+  const channelPosts = state.posts.filter((p) => !ch?.id || p.channelId === ch.id);
 
   const counts = {
-    all: state.posts.length,
-    draft: state.posts.filter((p) => p.status === 'draft' || p.status === 'review').length,
-    scheduled: state.posts.filter((p) => p.status === 'scheduled').length,
-    published: state.posts.filter((p) => p.status === 'published').length
+    all: channelPosts.length,
+    draft: channelPosts.filter((p) => p.status === 'draft' || p.status === 'review').length,
+    scheduled: channelPosts.filter((p) => p.status === 'scheduled').length,
+    published: channelPosts.filter((p) => p.status === 'published').length
   };
 
-  const filtered = state.posts.filter((p) => {
+  const filtered = channelPosts.filter((p) => {
     if (activeTab === 'draft') return p.status === 'draft' || p.status === 'review';
     if (activeTab === 'scheduled') return p.status === 'scheduled';
     if (activeTab === 'published') return p.status === 'published';
@@ -156,7 +158,7 @@ export function renderVideoGrid(state, activeTab = 'all') {
         <div class="tt-identity">
           <div class="tt-name-row">
             <h1 class="tt-name">${esc(ch.name)}</h1>
-            <select class="select select-sm" id="channel-switcher" style="background:transparent;border:none;color:var(--muted);padding:0 4px;">
+            <select class="select select-sm" id="channel-switcher" aria-label="Pilih channel" style="background:transparent;border:none;color:var(--muted);padding:0 4px;">
               ${state.channels
                 .map((c) => `<option value="${esc(c.id)}" ${c.id === ch.id ? 'selected' : ''}>${esc(c.handle)}</option>`)
                 .join('')}
@@ -171,7 +173,7 @@ export function renderVideoGrid(state, activeTab = 'all') {
         </div>
         <div class="tt-avatar-wrap">
           <div class="tt-avatar">${esc(initial)}</div>
-          <button class="tt-avatar-plus" data-action="new-post" title="Upload Video">+</button>
+          <button class="tt-avatar-plus" data-action="new-post" title="Upload Video" aria-label="Upload Video">+</button>
         </div>
       </div>
 
@@ -184,17 +186,17 @@ export function renderVideoGrid(state, activeTab = 'all') {
       </div>
     </section>
 
-    <div class="tt-tabs" role="tablist">
-      <button class="tt-tab ${activeTab === 'all' ? 'active' : ''}" data-action="grid-tab" data-tab="all">
+    <div class="tt-tabs" role="tablist" aria-label="Filter status video">
+      <button class="tt-tab ${activeTab === 'all' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'all'}" data-action="grid-tab" data-tab="all">
         ▦ Semua (${counts.all})
       </button>
-      <button class="tt-tab ${activeTab === 'draft' ? 'active' : ''}" data-action="grid-tab" data-tab="draft">
+      <button class="tt-tab ${activeTab === 'draft' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'draft'}" data-action="grid-tab" data-tab="draft">
         🔒 Draf (${counts.draft})
       </button>
-      <button class="tt-tab ${activeTab === 'scheduled' ? 'active' : ''}" data-action="grid-tab" data-tab="scheduled">
+      <button class="tt-tab ${activeTab === 'scheduled' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'scheduled'}" data-action="grid-tab" data-tab="scheduled">
         🔖 Jadwal (${counts.scheduled})
       </button>
-      <button class="tt-tab ${activeTab === 'published' ? 'active' : ''}" data-action="grid-tab" data-tab="published">
+      <button class="tt-tab ${activeTab === 'published' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'published'}" data-action="grid-tab" data-tab="published">
         ♥ Tayang (${counts.published})
       </button>
     </div>
@@ -213,7 +215,7 @@ export function renderVideoGrid(state, activeTab = 'all') {
                 const act = getActionMeta(p.actionRequest);
                 const badgeText = p.status === 'draft' ? `Draf: ${p.sizeLabel || 'Baru'}` : st.label;
                 return `
-                  <article class="tt-tile" data-action="play-video" data-id="${esc(p.id)}">
+                  <article class="tt-tile" role="button" tabindex="0" aria-label="Putar ${esc(p.title)}" data-action="play-video" data-id="${esc(p.id)}">
                     ${renderThumbVisual(p)}
                     <div class="tt-tile-shade"></div>
                     <div class="tt-tile-top">
@@ -224,7 +226,7 @@ export function renderVideoGrid(state, activeTab = 'all') {
                       <span class="tt-play-count">
                         ${p.status === 'draft' ? `▷ ${esc(p.duration || '0:45')}` : `▷ ${fmtNum(p.views || 0)}`}
                       </span>
-                      <button class="tt-tile-action" data-action="video-actions" data-id="${esc(p.id)}" title="Aksi video">⋮</button>
+                      <button class="tt-tile-action" data-action="video-actions" data-id="${esc(p.id)}" title="Aksi video" aria-label="Aksi untuk ${esc(p.title)}">⋮</button>
                     </div>
                   </article>
                 `;
@@ -247,7 +249,7 @@ export function renderFullscreenPlayer(state, post, index, total) {
       ${
         playable
           ? `<video id="fs-video" class="player-video" src="${esc(playable)}" playsinline loop autoplay></video>`
-          : `<div id="fs-mock-bg" class="player-mock-bg playing" style="background:${post.coverStyle || '#111827'}">
+          : `<div id="fs-mock-bg" class="player-mock-bg playing" style="background:${esc(post.coverStyle || '#111827')}">
               <span class="tt-status-chip" style="font-size:12px;padding:4px 10px;">Preview Render · ${esc(post.format)}</span>
               <div class="player-mock-title">${esc(post.title)}</div>
               <p class="player-mock-caption">${esc(post.caption || 'Belum ada caption. Gunakan AI Agent untuk optimasi otomatis.')}</p>
@@ -385,7 +387,7 @@ export function renderCalendar(state, viewDate) {
       <div class="cal-cell ${isToday ? 'cal-today' : ''}">
         <div class="cal-day-head">
           <span class="cal-day-num">${day}</span>
-          <button class="cal-add" data-action="new-post-date" data-date="${dateKey}">+</button>
+          <button class="cal-add" data-action="new-post-date" data-date="${dateKey}" aria-label="Jadwalkan video tanggal ${day}">+</button>
         </div>
         <div class="cal-items">
           ${list.slice(0, 3).map((p) => {
@@ -405,9 +407,9 @@ export function renderCalendar(state, viewDate) {
         <p class="muted">${esc(monthLabel)}</p>
       </div>
       <div class="btn-group">
-        <button class="btn btn-sm btn-ghost" data-action="cal-prev">&larr;</button>
+        <button class="btn btn-sm btn-ghost" data-action="cal-prev" aria-label="Bulan sebelumnya">&larr;</button>
         <button class="btn btn-sm btn-ghost" data-action="cal-today">Hari Ini</button>
-        <button class="btn btn-sm btn-ghost" data-action="cal-next">&rarr;</button>
+        <button class="btn btn-sm btn-ghost" data-action="cal-next" aria-label="Bulan berikutnya">&rarr;</button>
       </div>
     </section>
     <section class="card cal-wrap">
@@ -668,6 +670,11 @@ export function renderPostModalContent(state, post = null) {
       <label class="field">
         <span>URL Video Publik / Drive (opsional)</span>
         <input type="url" name="mediaUrl" class="input" placeholder="Tempel link video MP4 bila ada" value="${esc(post?.mediaUrl || '')}" />
+      </label>
+
+      <label class="field">
+        <span>Catatan / Brief Agent (opsional)</span>
+        <textarea name="notes" class="textarea" rows="2" placeholder="Catatan produksi atau arahan untuk AI Agent...">${esc(post?.notes || '')}</textarea>
       </label>
 
       <div class="modal-footer">
