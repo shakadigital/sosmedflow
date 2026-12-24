@@ -1,5 +1,5 @@
 {
-  "name": "07 - Background VO Render & Supabase Sync",
+  "name": "07 - Background MP4 Render (Opsi B + Fallback A)",
   "nodes": [
     {
       "parameters": {
@@ -16,12 +16,12 @@
       "name": "Schedule Trigger (15m)",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [160, 260]
+      "position": [140, 260]
     },
     {
       "parameters": {
         "method": "GET",
-        "url": "={{ $env.SUPABASE_URL }}/rest/v1/posts?vo_url=eq.&status=in.(draft,review)&limit=3",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/posts?media_url=eq.&status=in.(draft,review)&limit=2",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -34,17 +34,17 @@
       "name": "Ambil Antrian dari Supabase",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [380, 260]
+      "position": [360, 260]
     },
     {
       "parameters": {
         "jsCode": "const items = $input.all().map((i) => i.json).filter((p) => p && p.id && (p.caption || p.title));\nif (items.length === 0) return [];\nreturn items.map((p) => ({\n  json: {\n    postId: p.id,\n    channelId: p.channel_id || '',\n    channelName: p.channel_id === 'ch_yt' ? 'Sisi Teduh' : p.channel_id === 'ch_ig' ? 'Ngonten AI' : 'wae',\n    channelHandle: p.channel_id === 'ch_yt' ? '@sisiteduh' : p.channel_id === 'ch_ig' ? '@ngonten.ai' : '@wae_ku',\n    platform: p.platform || 'youtube',\n    title: p.title,\n    existingCaption: p.caption || '',\n    existingHashtags: p.hashtags || '',\n    query: `Judul: ${p.title}\\nCaption awal: ${p.caption || '(kosong — buatkan naskah lengkap sesuai DNA channel)'}\\nCatatan: ${p.notes || '-'}`\n  }\n}));"
       },
       "id": "code-prep-bg-07",
-      "name": "Filter Konten Butuh VO",
+      "name": "Filter Konten Butuh Render",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [600, 260]
+      "position": [580, 260]
     },
     {
       "parameters": {
@@ -61,17 +61,17 @@
       "name": "Panggil Copywriter (02)",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [820, 260]
+      "position": [800, 260]
     },
     {
       "parameters": {
-        "jsCode": "const copyItems = $input.all();\nconst preps = $('Filter Konten Butuh VO').all();\nreturn copyItems.map((item, idx) => {\n  const copy = item.json || {};\n  const prep = preps[idx]?.json || {};\n  const scenes = Array.isArray(copy.scenes) ? copy.scenes : [];\n  const spokenParts = scenes.length > 0\n    ? [copy.hook, ...scenes.map((s) => s.tts_text || s.caption), copy.cta].filter(Boolean)\n    : [copy.hook, copy.optimizedCaption || prep.existingCaption || prep.title, copy.cta].filter(Boolean);\n  const script = spokenParts.join(' ').trim() || prep.title;\n  return {\n    json: {\n      postId: prep.postId,\n      channelId: prep.channelId,\n      channelName: prep.channelName,\n      channelHandle: prep.channelHandle,\n      title: prep.title,\n      caption: copy.optimizedCaption || prep.existingCaption || script,\n      hashtags: copy.hashtags || prep.existingHashtags || '',\n      script\n    }\n  };\n});"
+        "jsCode": "const copyItems = $input.all();\nconst preps = $('Filter Konten Butuh Render').all();\nreturn copyItems.map((item, idx) => {\n  const copy = item.json || {};\n  const prep = preps[idx]?.json || {};\n  const scenes = Array.isArray(copy.scenes) ? copy.scenes : [];\n  const spokenParts = scenes.length > 0\n    ? [copy.hook, ...scenes.map((s) => s.tts_text || s.caption), copy.cta].filter(Boolean)\n    : [copy.hook, copy.optimizedCaption || prep.existingCaption || prep.title, copy.cta].filter(Boolean);\n  const script = spokenParts.join(' ').trim() || prep.title;\n  return {\n    json: {\n      postId: prep.postId,\n      channelId: prep.channelId,\n      channelName: prep.channelName,\n      channelHandle: prep.channelHandle,\n      platform: prep.platform,\n      title: prep.title,\n      caption: copy.optimizedCaption || prep.existingCaption || script,\n      hashtags: copy.hashtags || prep.existingHashtags || '',\n      scenes,\n      script\n    }\n  };\n});"
       },
       "id": "code-script-07",
-      "name": "Siapkan Naskah VO",
+      "name": "Siapkan Naskah & Scenes",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1040, 260]
+      "position": [1020, 260]
     },
     {
       "parameters": {
@@ -88,22 +88,55 @@
       "name": "Panggil VO Generator (06)",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1260, 260]
+      "position": [1240, 260]
     },
     {
       "parameters": {
-        "jsCode": "const voItems = $input.all();\nconst scripts = $('Siapkan Naskah VO').all();\nconst out = [];\nfor (let idx = 0; idx < voItems.length; idx++) {\n  const vo = voItems[idx]?.json || {};\n  const meta = scripts[idx]?.json || {};\n  if (!vo.ok || !vo.audioBase64 || !meta.postId) continue;\n  const buf = Buffer.from(vo.audioBase64, 'base64');\n  out.push({\n    json: {\n      postId: meta.postId,\n      caption: meta.caption || '',\n      hashtags: meta.hashtags || '',\n      mimeType: vo.mimeType || 'audio/wav'\n    },\n    binary: {\n      data: {\n        data: buf.toString('base64'),\n        mimeType: vo.mimeType || 'audio/wav',\n        fileName: `${meta.postId}.wav`\n      }\n    }\n  });\n}\nreturn out;"
+        "jsCode": "const voItems = $input.all();\nconst scripts = $('Siapkan Naskah & Scenes').all();\nconst out = [];\nfor (let idx = 0; idx < voItems.length; idx++) {\n  const vo = voItems[idx]?.json || {};\n  const meta = scripts[idx]?.json || {};\n  if (!vo.ok || !vo.audioBase64 || !meta.postId) continue;\n  out.push({\n    json: {\n      postId: meta.postId,\n      channelName: meta.channelName,\n      channelHandle: meta.channelHandle,\n      platform: meta.platform,\n      title: meta.title,\n      caption: meta.caption,\n      hashtags: meta.hashtags,\n      renderPayload: {\n        postId: meta.postId,\n        channelName: meta.channelName,\n        channelHandle: meta.channelHandle,\n        platform: meta.platform,\n        title: meta.title,\n        caption: meta.caption,\n        audioBase64: vo.audioBase64,\n        scenes: meta.scenes || []\n      }\n    }\n  });\n}\nreturn out;"
       },
-      "id": "code-bin-07",
-      "name": "Siapkan Binary WAV",
+      "id": "code-render-req-07",
+      "name": "Siapkan Payload Render",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1480, 260]
+      "position": [1460, 260]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.SUPABASE_URL }}/storage/v1/object/sosmedflow-media/vo/{{ $json.postId }}.wav",
+        "url": "http://sosmedflow-renderer:8788/render",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.renderPayload) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "http-render-mp4-07",
+      "name": "Render MP4 (Opsi B -> Fallback A)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1680, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const renders = $input.all();\nconst reqs = $('Siapkan Payload Render').all();\nconst out = [];\nfor (let idx = 0; idx < renders.length; idx++) {\n  const r = renders[idx]?.json || {};\n  const meta = reqs[idx]?.json || {};\n  if (!r.ok || !r.mp4Base64 || !meta.postId) continue;\n  out.push({\n    json: {\n      postId: meta.postId,\n      caption: meta.caption,\n      hashtags: meta.hashtags,\n      modeUsed: r.modeUsed || 'unknown',\n      durationSec: r.durationSec || 0\n    },\n    binary: {\n      data: {\n        data: r.mp4Base64,\n        mimeType: 'video/mp4',\n        fileName: `${meta.postId}.mp4`\n      }\n    }\n  });\n}\nreturn out;"
+      },
+      "id": "code-bin-mp4-07",
+      "name": "Siapkan Binary MP4",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1900, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/storage/v1/object/sosmedflow-media/videos/{{ $json.postId }}.mp4",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -116,16 +149,16 @@
         "contentType": "binaryData",
         "inputDataFieldName": "data"
       },
-      "id": "http-upload-vo-07",
-      "name": "Upload WAV ke Supabase Storage",
+      "id": "http-upload-mp4-07",
+      "name": "Upload MP4 ke Supabase Storage",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1700, 260]
+      "position": [2120, 260]
     },
     {
       "parameters": {
         "method": "PATCH",
-        "url": "={{ $env.SUPABASE_URL }}/rest/v1/posts?id=eq.{{ $('Siapkan Binary WAV').item.json.postId }}",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/posts?id=eq.{{ $('Siapkan Binary MP4').item.json.postId }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -137,13 +170,13 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ vo_url: $env.SUPABASE_URL + '/storage/v1/object/public/sosmedflow-media/vo/' + $('Siapkan Binary WAV').item.json.postId + '.wav', caption: $('Siapkan Binary WAV').item.json.caption, hashtags: $('Siapkan Binary WAV').item.json.hashtags, status: 'review', action_request: 'need_review', updated_at: new Date().toISOString() }) }}"
+        "jsonBody": "={{ JSON.stringify({ media_url: $env.SUPABASE_URL + '/storage/v1/object/public/sosmedflow-media/videos/' + $('Siapkan Binary MP4').item.json.postId + '.mp4', caption: $('Siapkan Binary MP4').item.json.caption, hashtags: $('Siapkan Binary MP4').item.json.hashtags, status: 'review', action_request: 'need_review', updated_at: new Date().toISOString() }) }}"
       },
       "id": "http-patch-post-07",
       "name": "Update Post Siap Review",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1920, 260]
+      "position": [2340, 260]
     }
   ],
   "connections": {
@@ -151,24 +184,30 @@
       "main": [[{ "node": "Ambil Antrian dari Supabase", "type": "main", "index": 0 }]]
     },
     "Ambil Antrian dari Supabase": {
-      "main": [[{ "node": "Filter Konten Butuh VO", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Filter Konten Butuh Render", "type": "main", "index": 0 }]]
     },
-    "Filter Konten Butuh VO": {
+    "Filter Konten Butuh Render": {
       "main": [[{ "node": "Panggil Copywriter (02)", "type": "main", "index": 0 }]]
     },
     "Panggil Copywriter (02)": {
-      "main": [[{ "node": "Siapkan Naskah VO", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Siapkan Naskah & Scenes", "type": "main", "index": 0 }]]
     },
-    "Siapkan Naskah VO": {
+    "Siapkan Naskah & Scenes": {
       "main": [[{ "node": "Panggil VO Generator (06)", "type": "main", "index": 0 }]]
     },
     "Panggil VO Generator (06)": {
-      "main": [[{ "node": "Siapkan Binary WAV", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Siapkan Payload Render", "type": "main", "index": 0 }]]
     },
-    "Siapkan Binary WAV": {
-      "main": [[{ "node": "Upload WAV ke Supabase Storage", "type": "main", "index": 0 }]]
+    "Siapkan Payload Render": {
+      "main": [[{ "node": "Render MP4 (Opsi B -> Fallback A)", "type": "main", "index": 0 }]]
     },
-    "Upload WAV ke Supabase Storage": {
+    "Render MP4 (Opsi B -> Fallback A)": {
+      "main": [[{ "node": "Siapkan Binary MP4", "type": "main", "index": 0 }]]
+    },
+    "Siapkan Binary MP4": {
+      "main": [[{ "node": "Upload MP4 ke Supabase Storage", "type": "main", "index": 0 }]]
+    },
+    "Upload MP4 ke Supabase Storage": {
       "main": [[{ "node": "Update Post Siap Review", "type": "main", "index": 0 }]]
     }
   },

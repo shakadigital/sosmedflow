@@ -41,6 +41,18 @@ services:
     networks:
       - sosmed_net
 
+  renderer:
+    build: ../renderer
+    container_name: sosmedflow-renderer
+    restart: unless-stopped
+    expose:
+      - "8788"
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_IMAGE_MODEL=${GEMINI_IMAGE_MODEL:-gemini-nano-banana-2.1}
+    networks:
+      - sosmed_net
+
 volumes:
   n8n_data:
 

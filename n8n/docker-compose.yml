@@ -26,5 +26,15 @@ services:
       - n8n_data:/home/node/.n8n
       - ./workflows:/files/workflows:ro
 
+  renderer:
+    build: ../renderer
+    container_name: sosmedflow-renderer
+    restart: unless-stopped
+    ports:
+      - "8788:8788"
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_IMAGE_MODEL=${GEMINI_IMAGE_MODEL:-gemini-nano-banana-2.1}
+
 volumes:
   n8n_data:
