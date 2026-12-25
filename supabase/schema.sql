@@ -49,22 +49,23 @@ grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.channels to anon, authenticated;
 grant select, insert, update, delete on public.posts to anon, authenticated;
 
--- Kebijakan akses Studio Personal (ganti dengan auth.uid() jika nanti menambah login multi-user)
+-- Kebijakan akses Studio Personal (Wajib Login Supabase Auth — 1 akun pemilik)
+-- Catatan: Buat 1 user di Supabase Dashboard -> Authentication -> Users, lalu matikan "Enable Signups" agar publik tidak bisa mendaftar.
 drop policy if exists "Studio channels full access" on public.channels;
 create policy "Studio channels full access"
   on public.channels for all
-  to anon, authenticated
+  to authenticated
   using (true)
   with check (true);
 
 drop policy if exists "Studio posts full access" on public.posts;
 create policy "Studio posts full access"
   on public.posts for all
-  to anon, authenticated
+  to authenticated
   using (true)
   with check (true);
 
--- 4. Storage Bucket untuk Video MP4 & Audio VO (Public Read agar bisa diputar di HP/Laptop)
+-- 4. Storage Bucket untuk Video MP4 & Audio VO (Public Read agar bisa diputar di HP/Laptop, Write hanya Authenticated)
 insert into storage.buckets (id, name, public)
 values ('sosmedflow-media', 'sosmedflow-media', true)
 on conflict (id) do update set public = true;
@@ -78,18 +79,18 @@ create policy "SosmedFlow media public read"
 drop policy if exists "SosmedFlow media insert" on storage.objects;
 create policy "SosmedFlow media insert"
   on storage.objects for insert
-  to anon, authenticated
+  to authenticated
   with check (bucket_id = 'sosmedflow-media');
 
 drop policy if exists "SosmedFlow media update" on storage.objects;
 create policy "SosmedFlow media update"
   on storage.objects for update
-  to anon, authenticated
+  to authenticated
   using (bucket_id = 'sosmedflow-media')
   with check (bucket_id = 'sosmedflow-media');
 
 drop policy if exists "SosmedFlow media delete" on storage.objects;
 create policy "SosmedFlow media delete"
   on storage.objects for delete
-  to anon, authenticated
+  to authenticated
   using (bucket_id = 'sosmedflow-media');

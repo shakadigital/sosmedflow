@@ -21,7 +21,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "={{ $env.SUPABASE_URL }}/rest/v1/posts?media_url=eq.&status=in.(draft,review)&limit=2",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/posts?media_url=eq.&action_request=eq.approved_render&limit=2",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [

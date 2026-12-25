@@ -7,12 +7,14 @@
  */
 import { PLATFORM_LIST, STATUS_LIST, getPlatform, getStatus } from './platforms.js';
 import { formatDateTimeID, getDueScheduledPosts } from './automation.js';
+import { getAuthSession, isAuthenticated, isSupabaseConfigured } from './supabase.js';
 import { store } from './store.js';
 
 export const ACTION_REQ_META = {
   none: { label: 'Selesai', color: '#10b981' },
   need_review: { label: 'Butuh Review', color: '#f59e0b' },
   optimize_ai: { label: 'Minta AI', color: '#38bdf8' },
+  approved_render: { label: 'Antre Render', color: '#3b82f6' },
   ready_publish: { label: 'Siap Tayang', color: '#a78bfa' },
   revision: { label: 'Revisi', color: '#ef4444' }
 };
@@ -60,8 +62,18 @@ export function renderDashboard(state) {
   const recent = [...channelPosts].slice(0, 5);
   const dueCount = getDueScheduledPosts().length;
   const initial = (ch?.name || 'S').charAt(0).toUpperCase();
+  const needsAuth = isSupabaseConfigured() && !isAuthenticated();
 
   return `
+    ${needsAuth ? `
+      <div class="card" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-color:rgba(245,158,11,0.45);">
+        <div>
+          <div style="font-weight:700;font-size:14px;">🔒 Akun Studio Belum Login</div>
+          <div class="muted small">Login dengan akun Supabase Anda untuk sinkronisasi &amp; simpan data ke Cloud.</div>
+        </div>
+        <button class="btn btn-sm btn-primary" data-action="open-login">Login Studio</button>
+      </div>
+    ` : ''}
     <section class="studio-hero">
       <div class="studio-avatar">${esc(initial)}</div>
       <div class="studio-hero-info">
@@ -352,6 +364,9 @@ export function renderVideoActionSheet(post) {
       <button class="action-sheet-btn" data-action="req-vo" data-id="${esc(post.id)}">
         <span>Generate Voice Over (Gemini TTS)</span><span>🎙</span>
       </button>
+      <button class="action-sheet-btn" data-action="req-approve-render" data-id="${esc(post.id)}">
+        <span>Approve Skrip &amp; Antre Render (VO + MP4)</span><span>🎬</span>
+      </button>
       <button class="action-sheet-btn" data-action="req-approve" data-id="${esc(post.id)}">
         <span>Setujui &amp; Jadwalkan Tayang</span><span>✓</span>
       </button>
@@ -572,8 +587,30 @@ export function renderSettings(state) {
       </section>
 
       <section class="card">
-        <h2>Sinkronisasi Cloud (Supabase)</h2>
+        <h2>Sinkronisasi Cloud &amp; Keamanan (Supabase)</h2>
         <p class="muted small mb">Hubungkan database &amp; storage agar hasil render server otomatis tampil di HP &amp; laptop.</p>
+        ${(() => {
+          const session = getAuthSession();
+          if (session) {
+            return `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);margin-bottom:14px;">
+                <div>
+                  <div style="font-weight:700;font-size:13px;">✓ Terhubung sebagai ${esc(session.user?.email || 'Pemilik Studio')}</div>
+                  <div class="muted small">Sesi login aktif (RLS authenticated)</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-danger-ghost" data-action="supabase-logout">Logout</button>
+              </div>
+            `;
+          }
+          return `
+            <form id="supabase-login-form" class="form-stack" style="padding:12px;border-radius:10px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.28);margin-bottom:14px;">
+              <div style="font-weight:700;font-size:13px;">🔒 Login Akun Studio</div>
+              <input type="email" name="email" class="input" placeholder="Email akun Supabase" required />
+              <input type="password" name="password" class="input" placeholder="Password" required />
+              <button type="submit" class="btn btn-sm btn-primary">Masuk ke Studio</button>
+            </form>
+          `;
+        })()}
         <form id="supabase-form" class="form-stack">
           <label class="field">
             <span>Supabase Project URL</span>
@@ -736,6 +773,26 @@ export function renderPostModalContent(state, post = null) {
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost" data-action="close-modal">Batal</button>
         <button type="submit" class="btn btn-primary">${isEdit ? 'Simpan' : 'Tambah Video'}</button>
+      </div>
+    </form>
+  `;
+}
+
+export function renderLoginModalContent() {
+  return `
+    <p class="muted small mb">Masuk dengan akun Supabase Studio Anda agar data antrian &amp; media tetap privat.</p>
+    <form id="supabase-login-form" class="form-stack">
+      <label class="field">
+        <span>Email</span>
+        <input type="email" name="email" class="input" placeholder="email@domain.com" required />
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input type="password" name="password" class="input" placeholder="Password akun Supabase" required />
+      </label>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-action="close-modal">Batal</button>
+        <button type="submit" class="btn btn-primary">Masuk ke Studio</button>
       </div>
     </form>
   `;

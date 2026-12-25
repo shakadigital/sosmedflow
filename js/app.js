@@ -8,6 +8,9 @@ import { store } from './store.js';
 import { getPlatform } from './platforms.js';
 import {
   isSupabaseConfigured,
+  isAuthenticated,
+  signInWithPassword,
+  signOut,
   fetchCloudState,
   upsertCloudPost,
   deleteCloudPost,
@@ -29,6 +32,7 @@ import {
   renderCalendar,
   renderDashboard,
   renderFullscreenPlayer,
+  renderLoginModalContent,
   renderPostModalContent,
   renderSettings,
   renderTemplateModalContent,
@@ -337,7 +341,10 @@ async function syncFromCloud(silent = false) {
   if (!isSupabaseConfigured()) return;
   const res = await fetchCloudState();
   if (!res.ok) {
-    if (!silent) showToast(res.message, 'error');
+    if (!silent) {
+      showToast(res.message, res.authRequired ? 'warn' : 'error');
+      if (res.authRequired) openModal('Login Akun Studio', renderLoginModalContent());
+    }
     return;
   }
   if (res.channels.length > 0 || res.posts.length > 0) {
@@ -428,6 +435,25 @@ function bindGlobalEvents() {
           });
           return;
         }
+        case 'req-approve-render': {
+          const updated = store.setPostAction(
+            id,
+            { status: 'review', actionRequest: 'approved_render' },
+            'Skrip disetujui -> masuk antrean render VO + MP4'
+          );
+          if (!updated) return;
+          upsertCloudPost(updated).catch(() => {});
+          closeModal();
+          refreshPlayerIfOpen(id);
+          if (store.state.settings.webhookUrl) {
+            showToast('Skrip disetujui! Memicu render VO + MP4 di n8n...', 'info');
+            const res = await triggerPostWebhook(updated, 'agent.render_approved', 'approve_render');
+            showToast(res.message, res.ok ? 'ok' : 'warn');
+          } else {
+            showToast('Skrip disetujui & masuk antrean render (07)!', 'ok');
+          }
+          return;
+        }
         case 'req-approve': {
           const updated = store.setPostAction(id, { status: 'scheduled', actionRequest: 'ready_publish' }, 'Video disetujui & dijadwalkan');
           if (updated) upsertCloudPost(updated).catch(() => {});
@@ -436,6 +462,14 @@ function bindGlobalEvents() {
           refreshPlayerIfOpen(id);
           return;
         }
+        case 'open-login':
+          openModal('Login Akun Studio', renderLoginModalContent());
+          return;
+        case 'supabase-logout':
+          signOut();
+          render();
+          showToast('Berhasil logout dari Akun Studio', 'info');
+          return;
         case 'req-revision': {
           const updated = store.setPostAction(id, { status: 'review', actionRequest: 'revision' }, 'Video ditandai perlu revisi');
           if (updated) upsertCloudPost(updated).catch(() => {});
@@ -738,6 +772,20 @@ function bindGlobalEvents() {
         webhookSecret: String(fd.get('webhookSecret') || '').trim()
       });
       showToast('Endpoint webhook disimpan', 'ok');
+    } else if (formId === 'supabase-login-form') {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const email = String(fd.get('email') || '').trim();
+      const password = String(fd.get('password') || '');
+      const res = await signInWithPassword(email, password);
+      if (!res.ok) {
+        showToast(res.message || 'Login gagal', 'error');
+        return;
+      }
+      closeModal();
+      showToast('Login berhasil! Menyinkronkan data Cloud...', 'ok');
+      await syncFromCloud(false);
+      render();
     } else if (formId === 'supabase-form') {
       e.preventDefault();
       const fd = new FormData(form);

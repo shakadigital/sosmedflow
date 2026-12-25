@@ -5,6 +5,7 @@
 import { store } from './store.js';
 
 const BUCKET = 'sosmedflow-media';
+const AUTH_STORAGE_KEY = 'sosmedflow_auth_v1';
 
 function getConfig() {
   const url = String(store.state.settings.supabaseUrl || '').trim().replace(/\/+$/, '');
@@ -17,14 +18,112 @@ export function isSupabaseConfigured() {
   return Boolean(url.startsWith('https://') && key);
 }
 
+export function getAuthSession() {
+  try {
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.access_token ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveAuthSession(data) {
+  if (!data?.access_token) return null;
+  const session = {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token || '',
+    expires_at: data.expires_at || (Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600)),
+    user: {
+      id: data.user?.id || '',
+      email: data.user?.email || ''
+    }
+  };
+  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
+  return session;
+}
+
+export function isAuthenticated() {
+  return Boolean(getAuthSession()?.access_token);
+}
+
+export function signOut() {
+  localStorage.removeItem(AUTH_STORAGE_KEY);
+}
+
+export async function signInWithPassword(email, password) {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, message: 'Supabase URL & Anon Key belum diisi.' };
+  }
+  const { url, key } = getConfig();
+  const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: {
+      apikey: key,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ email: String(email || '').trim(), password: String(password || '') })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.access_token) {
+    return { ok: false, message: data?.error_description || data?.msg || `Login gagal (HTTP ${res.status}).` };
+  }
+  const session = saveAuthSession(data);
+  return { ok: true, session };
+}
+
+export async function refreshAuthSession() {
+  const current = getAuthSession();
+  if (!isSupabaseConfigured() || !current?.refresh_token) return null;
+  const { url, key } = getConfig();
+  const res = await fetch(`${url}/auth/v1/token?grant_type=refresh_token`, {
+    method: 'POST',
+    headers: {
+      apikey: key,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ refresh_token: current.refresh_token })
+  });
+  if (!res.ok) {
+    signOut();
+    return null;
+  }
+  const data = await res.json().catch(() => ({}));
+  return saveAuthSession(data);
+}
+
 function buildHeaders(extra = {}) {
   const { key } = getConfig();
+  const session = getAuthSession();
+  const token = session?.access_token || key;
   return {
     apikey: key,
-    Authorization: `Bearer ${key}`,
+    Authorization: `Bearer ${token}`,
     'Content-Type': 'application/json',
     ...extra
   };
+}
+
+async function authedFetch(fullUrl, options = {}) {
+  const session = getAuthSession();
+  if (session?.expires_at && session.expires_at * 1000 < Date.now() + 30_000) {
+    await refreshAuthSession();
+  }
+  let res = await fetch(fullUrl, {
+    ...options,
+    headers: buildHeaders(options.headers || {})
+  });
+  if (res.status === 401 && getAuthSession()?.refresh_token) {
+    const refreshed = await refreshAuthSession();
+    if (refreshed) {
+      res = await fetch(fullUrl, {
+        ...options,
+        headers: buildHeaders(options.headers || {})
+      });
+    }
+  }
+  return res;
 }
 
 function mapChannelFromDb(row) {
@@ -108,12 +207,15 @@ export async function fetchCloudState() {
   const { url } = getConfig();
 
   const [chRes, postRes] = await Promise.all([
-    fetch(`${url}/rest/v1/channels?select=*&order=created_at.asc`, { headers: buildHeaders() }),
-    fetch(`${url}/rest/v1/posts?select=*&order=updated_at.desc`, { headers: buildHeaders() })
+    authedFetch(`${url}/rest/v1/channels?select=*&order=created_at.asc`),
+    authedFetch(`${url}/rest/v1/posts?select=*&order=updated_at.desc`)
   ]);
 
   if (!chRes.ok || !postRes.ok) {
     const status = !chRes.ok ? chRes.status : postRes.status;
+    if (status === 401 || status === 403) {
+      return { ok: false, authRequired: true, message: 'Akses Cloud terkunci. Silakan login Akun Studio.' };
+    }
     return { ok: false, message: `Gagal sync Supabase (HTTP ${status}). Pastikan schema.sql sudah dijalankan.` };
   }
 
@@ -127,9 +229,9 @@ export async function fetchCloudState() {
 export async function upsertCloudChannel(channel) {
   if (!isSupabaseConfigured() || !channel) return { ok: false, skipped: true };
   const { url } = getConfig();
-  const res = await fetch(`${url}/rest/v1/channels?on_conflict=id`, {
+  const res = await authedFetch(`${url}/rest/v1/channels?on_conflict=id`, {
     method: 'POST',
-    headers: buildHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify(mapChannelToDb(channel))
   });
   return { ok: res.ok, status: res.status };
@@ -138,9 +240,8 @@ export async function upsertCloudChannel(channel) {
 export async function deleteCloudChannel(id) {
   if (!isSupabaseConfigured() || !id) return { ok: false, skipped: true };
   const { url } = getConfig();
-  const res = await fetch(`${url}/rest/v1/channels?id=eq.${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-    headers: buildHeaders()
+  const res = await authedFetch(`${url}/rest/v1/channels?id=eq.${encodeURIComponent(id)}`, {
+    method: 'DELETE'
   });
   return { ok: res.ok, status: res.status };
 }
@@ -148,9 +249,9 @@ export async function deleteCloudChannel(id) {
 export async function upsertCloudPost(post) {
   if (!isSupabaseConfigured() || !post) return { ok: false, skipped: true };
   const { url } = getConfig();
-  const res = await fetch(`${url}/rest/v1/posts?on_conflict=id`, {
+  const res = await authedFetch(`${url}/rest/v1/posts?on_conflict=id`, {
     method: 'POST',
-    headers: buildHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify(mapPostToDb(post))
   });
   return { ok: res.ok, status: res.status };
@@ -159,9 +260,8 @@ export async function upsertCloudPost(post) {
 export async function deleteCloudPost(id) {
   if (!isSupabaseConfigured() || !id) return { ok: false, skipped: true };
   const { url } = getConfig();
-  const res = await fetch(`${url}/rest/v1/posts?id=eq.${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-    headers: buildHeaders()
+  const res = await authedFetch(`${url}/rest/v1/posts?id=eq.${encodeURIComponent(id)}`, {
+    method: 'DELETE'
   });
   return { ok: res.ok, status: res.status };
 }
@@ -169,6 +269,8 @@ export async function deleteCloudPost(id) {
 export async function uploadCloudMedia(file, postId) {
   if (!isSupabaseConfigured() || !file) return { ok: false, skipped: true };
   const { url, key } = getConfig();
+  const session = getAuthSession();
+  const token = session?.access_token || key;
   const ext = (file.name?.split('.').pop() || 'mp4').replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'mp4';
   const objectPath = `videos/${postId}.${ext}`;
 
@@ -176,7 +278,7 @@ export async function uploadCloudMedia(file, postId) {
     method: 'POST',
     headers: {
       apikey: key,
-      Authorization: `Bearer ${key}`,
+      Authorization: `Bearer ${token}`,
       'Content-Type': file.type || 'video/mp4',
       'x-upsert': 'true'
     },
