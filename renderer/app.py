@@ -83,10 +83,10 @@ def load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
 def pick_theme(channel_name: str, channel_handle: str) -> dict:
     tag = f"{channel_name} {channel_handle}".lower()
     if "teduh" in tag:
-        return CHANNEL_THEMES["sisiteduh"]
+        return {**CHANNEL_THEMES["sisiteduh"], "ass_accent": "&H0024BFFB&"}
     if "wae" in tag:
-        return CHANNEL_THEMES["wae"]
-    return CHANNEL_THEMES["ngonten"]
+        return {**CHANNEL_THEMES["wae"], "ass_accent": "&H0081B910&"}
+    return {**CHANNEL_THEMES["ngonten"], "ass_accent": "&H001673F9&"}
 
 
 def get_audio_duration(wav_path: Path) -> float:
@@ -177,67 +177,102 @@ def draw_fallback_bg(theme: dict, scene_idx: int) -> Image.Image:
     return img
 
 
-def composite_scene_frame(bg_img: Image.Image, scene: dict, theme: dict, out_path: Path) -> None:
-    """Overlay kinetic headline, badge, subtext, watermark, and safe-zone subtitle."""
-    base = bg_img.convert("RGBA").resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+def composite_scene_overlay(scene: dict, theme: dict, out_path: Path) -> None:
+    """Create a transparent PNG overlay with watermark, badge, headline, and subtext (keeps text sharp while BG moves)."""
     overlay = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
 
-    # Darken middle/bottom slightly for guaranteed text contrast
-    draw.rectangle([(0, 0), (WIDTH, HEIGHT)], fill=(0, 0, 0, 88))
+    # Subtle top/bottom vignette for contrast without hiding animated background
+    draw.rectangle([(0, 0), (WIDTH, 660)], fill=(0, 0, 0, 95))
+    draw.rectangle([(0, 1180), (WIDTH, HEIGHT)], fill=(0, 0, 0, 120))
 
     font_wm = load_font(30, bold=True)
     font_badge = load_font(28, bold=True)
-    font_head = load_font(68, bold=True)
+    font_head = load_font(66, bold=True)
     font_sub = load_font(34, bold=False)
-    font_cap = load_font(38, bold=True)
 
     # Top-right watermark pill
     wm = theme["watermark"]
-    draw.rounded_rectangle([(WIDTH - 290, 90), (WIDTH - 56, 146)], radius=28, fill=(15, 23, 42, 185))
-    draw.text((WIDTH - 262, 102), wm, font=font_wm, fill=(255, 255, 255, 235))
+    draw.rounded_rectangle([(WIDTH - 290, 90), (WIDTH - 56, 146)], radius=28, fill=(15, 23, 42, 195))
+    draw.text((WIDTH - 262, 102), wm, font=font_wm, fill=(255, 255, 255, 240))
 
     # Badge pill
     badge = str(scene.get("badge") or "01 / SCENE").upper()
-    draw.rounded_rectangle([(72, 320), (360, 378)], radius=18, fill=(*theme["badge_bg"], 225))
-    draw.text((96, 333), badge, font=font_badge, fill=(*theme["accent"], 255))
+    draw.rounded_rectangle([(72, 270), (380, 328)], radius=18, fill=(*theme["badge_bg"], 230))
+    draw.text((96, 283), badge, font=font_badge, fill=(*theme["accent"], 255))
 
-    # Center-upper Headline (wrapped)
+    # Upper Headline (crisp, non-scrolling)
     headline = str(scene.get("headline") or "").upper()
     head_lines = textwrap.wrap(headline, width=18)[:3]
-    y_cursor = 420
+    y_cursor = 365
     for line in head_lines:
-        draw.text((74, y_cursor + 4), line, font=font_head, fill=(0, 0, 0, 170))
+        draw.text((74, y_cursor + 4), line, font=font_head, fill=(0, 0, 0, 190))
         draw.text((72, y_cursor), line, font=font_head, fill=(255, 255, 255, 255))
-        y_cursor += 84
+        y_cursor += 82
 
     # Supporting subtext card
     subtext = str(scene.get("subtext") or "")
     if subtext:
         sub_lines = textwrap.wrap(subtext, width=36)[:3]
         card_h = 44 + len(sub_lines) * 44
-        draw.rounded_rectangle([(72, y_cursor + 24), (WIDTH - 72, y_cursor + 24 + card_h)], radius=22, fill=(15, 23, 42, 185))
-        sy = y_cursor + 46
+        draw.rounded_rectangle([(72, y_cursor + 20), (WIDTH - 72, y_cursor + 20 + card_h)], radius=22, fill=(15, 23, 42, 190))
+        sy = y_cursor + 42
         for sl in sub_lines:
-            draw.text((100, sy), sl, font=font_sub, fill=(226, 232, 240, 245))
+            draw.text((100, sy), sl, font=font_sub, fill=(226, 232, 240, 250))
             sy += 44
 
-    # Safe-zone subtitle pill (y ~ 1280..1480, above Shorts/Reels/TikTok bottom UI)
-    caption = str(scene.get("caption") or "").strip()
-    if caption:
-        cap_lines = textwrap.wrap(caption, width=34)[:3]
-        box_h = 40 + len(cap_lines) * 48
-        box_y = 1280
-        draw.rounded_rectangle([(64, box_y), (WIDTH - 64, box_y + box_h)], radius=22, fill=(10, 10, 15, 215))
-        cy = box_y + 22
-        for cl in cap_lines:
-            bbox = draw.textbbox((0, 0), cl, font=font_cap)
-            tw = bbox[2] - bbox[0]
-            draw.text(((WIDTH - tw) // 2, cy), cl, font=font_cap, fill=(255, 255, 255, 255))
-            cy += 48
+    overlay.save(out_path, format="PNG")
 
-    final_img = Image.alpha_composite(base, overlay).convert("RGB")
-    final_img.save(out_path, format="PNG")
+
+def fmt_ass_time(seconds: float) -> str:
+    cs = max(0, int(round(seconds * 100)))
+    h = cs // 360000
+    m = (cs % 360000) // 6000
+    s = (cs % 6000) // 100
+    c = cs % 100
+    return f"{h}:{m:02d}:{s:02d}.{c:02d}"
+
+
+def build_animated_ass(scenes: list, per_scene: float, theme: dict, out_path: Path) -> None:
+    """Generate rhythmic 2-4 word animated ASS subtitles synced across scenes in the safe zone."""
+    accent = theme.get("ass_accent", "&H0024BFFB&")
+    header = "\n".join([
+        "[Script Info]",
+        "ScriptType: v4.00+",
+        f"PlayResX: {WIDTH}",
+        f"PlayResY: {HEIGHT}",
+        "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+        f"Style: Default,DejaVu Sans,54,&H00FFFFFF,{accent},&H000F172A,&HB40A0A0F,-1,0,0,0,100,100,0,0,3,14,0,2,72,72,440,1",
+        "",
+        "[Events]",
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    ])
+    events = []
+    for idx, sc in enumerate(scenes):
+        start_t = idx * per_scene
+        text = str(sc.get("caption") or sc.get("subtext") or sc.get("headline") or "").strip()
+        words = text.split()
+        if not words:
+            continue
+        # Group into 3-word rhythmic chunks so text updates every ~1.2-1.8s
+        chunks = [" ".join(words[i:i + 3]) for i in range(0, len(words), 3)]
+        chunk_dur = per_scene / len(chunks)
+        for c_idx, chunk in enumerate(chunks):
+            c_start = start_t + c_idx * chunk_dur
+            c_end = start_t + (c_idx + 1) * chunk_dur
+            safe_chunk = chunk.replace("{", "(").replace("}", ")")
+            # Subtle pop-in animation + accent highlight on the last word of each chunk
+            parts = safe_chunk.split(" ")
+            if len(parts) > 1:
+                styled = f"{' '.join(parts[:-1])} {{\\c{accent}}}{parts[-1]}{{\\c&H00FFFFFF&}}"
+            else:
+                styled = f"{{\\c{accent}}}{safe_chunk}{{\\c&H00FFFFFF&}}"
+            anim = "{\\fscx92\\fscy92\\t(0,110,\\fscx100\\fscy100)}"
+            events.append(f"Dialogue: 0,{fmt_ass_time(c_start)},{fmt_ass_time(c_end)},Default,,0,0,0,,{anim}{styled}")
+
+    out_path.write_text(header + "\n" + "\n".join(events) + "\n", encoding="utf-8")
 
 
 def render_video(payload: dict) -> dict:
@@ -289,19 +324,22 @@ def render_video(payload: dict) -> dict:
                     gemini_exhausted = True
 
             if bg_ok and raw_bg_path.exists():
-                bg_img = Image.open(raw_bg_path)
+                bg_img = Image.open(raw_bg_path).convert("RGB").resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+                bg_img.save(raw_bg_path, format="PNG")
             else:
                 bg_img = draw_fallback_bg(theme, idx)
+                bg_img.save(raw_bg_path, format="PNG")
 
-            composite_scene_frame(bg_img, sc, theme, comp_path)
+            ov_path = tmp_dir / f"ov_{idx}.png"
+            composite_scene_overlay(sc, theme, ov_path)
 
-            # Animate each still frame with smooth Ken Burns zoompan
+            # Animate background with Ken Burns zoompan, keep crisp text overlay on top
             frames = int(per_scene * FPS)
             motion = str(sc.get("motionDirection") or "kenBurnsZoomIn")
             if motion == "panLeftToRight":
                 zp = f"zoompan=z='1.08':x='(iw-iw/zoom)*(on/{frames})':y='(ih-ih/zoom)/2':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
             else:
-                zp = f"zoompan=z='min(zoom+0.0012,1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
+                zp = f"zoompan=z='min(zoom+0.0014,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
 
             subprocess.run(
                 [
@@ -310,9 +348,15 @@ def render_video(payload: dict) -> dict:
                     "-loop",
                     "1",
                     "-i",
-                    str(comp_path),
-                    "-vf",
-                    zp,
+                    str(raw_bg_path),
+                    "-loop",
+                    "1",
+                    "-i",
+                    str(ov_path),
+                    "-filter_complex",
+                    f"[0:v]{zp}[bg];[bg][1:v]overlay=0:0:shortest=1[v]",
+                    "-map",
+                    "[v]",
                     "-t",
                     f"{per_scene:.2f}",
                     "-c:v",
@@ -333,6 +377,9 @@ def render_video(payload: dict) -> dict:
         concat_file.write_text(
             "\n".join(f"file '{p.as_posix()}'" for p in clip_paths), encoding="utf-8"
         )
+        ass_path = tmp_dir / "subs.ass"
+        build_animated_ass(scenes, per_scene, theme, ass_path)
+
         final_mp4 = tmp_dir / f"{post_id}.mp4"
         subprocess.run(
             [
@@ -346,6 +393,8 @@ def render_video(payload: dict) -> dict:
                 str(concat_file),
                 "-i",
                 str(wav_path),
+                "-vf",
+                f"ass={ass_path.as_posix()}",
                 "-c:v",
                 "libx264",
                 "-preset",
