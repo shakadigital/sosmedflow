@@ -694,7 +694,10 @@ export function renderPostModalContent(state, post = null) {
       <label class="field">
         <div class="label-row">
           <span>Caption</span>
-          <span id="caption-counter" class="muted small">0 / ${pl.maxCaption}</span>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button type="button" class="btn btn-sm btn-ghost" data-action="suggest-caption" id="btn-suggest-caption">✨ Isi AI dari Judul</button>
+            <span id="caption-counter" class="muted small">0 / ${pl.maxCaption}</span>
+          </div>
         </div>
         <textarea name="caption" id="post-caption-input" class="textarea" rows="3" placeholder="Tulis caption atau hook utama...">${esc(post?.caption || '')}</textarea>
       </label>

@@ -18,6 +18,7 @@ import {
 import {
   buildWebhookPayload,
   copyToClipboard,
+  dispatchWebhook,
   formatFullCaption,
   getDueScheduledPosts,
   triggerPostWebhook
@@ -461,6 +462,50 @@ function bindGlobalEvents() {
           openModal('Buat / Upload Video', renderPostModalContent(store.state));
           updateCaptionCounter();
           return;
+        case 'suggest-caption': {
+          const form = document.getElementById('post-form');
+          if (!form) return;
+          const fd = new FormData(form);
+          const title = String(fd.get('title') || '').trim();
+          if (!title) {
+            showToast('Isi Judul Video terlebih dahulu.', 'warn');
+            form.querySelector('input[name="title"]')?.focus();
+            return;
+          }
+          await withBusyButton(actionEl, async () => {
+            showToast('Meminta rekomendasi caption & hashtag ke n8n AI...', 'info');
+            const draftPost = {
+              id: String(fd.get('id') || 'draft_suggest'),
+              title,
+              channelId: String(fd.get('channelId') || store.state.settings.activeChannelId),
+              platform: String(fd.get('platform') || 'tiktok'),
+              format: String(fd.get('format') || 'Video 9:16'),
+              status: String(fd.get('status') || 'draft'),
+              scheduledAt: String(fd.get('scheduledAt') || ''),
+              caption: String(fd.get('caption') || ''),
+              hashtags: String(fd.get('hashtags') || ''),
+              notes: String(fd.get('notes') || '')
+            };
+            const payload = buildWebhookPayload(draftPost, 'agent.optimize_request', 'form_suggest_caption');
+            const res = await dispatchWebhook(payload);
+            if (!res.ok) {
+              showToast(res.message, res.simulated ? 'warn' : 'error');
+              return;
+            }
+            const ai = res.responseData?.result || {};
+            const capEl = document.getElementById('post-caption-input');
+            const tagEl = document.getElementById('post-hashtags-input');
+            if (capEl && (ai.optimizedCaption || ai.summary)) {
+              capEl.value = ai.optimizedCaption || ai.summary;
+            }
+            if (tagEl && ai.optimizedHashtags) {
+              tagEl.value = ai.optimizedHashtags;
+            }
+            updateCaptionCounter();
+            showToast('Caption & hashtag diisi oleh AI!', 'ok');
+          });
+          return;
+        }
         case 'new-post-date': {
           const d = actionEl.getAttribute('data-date') || '';
           openModal('Jadwalkan Video', renderPostModalContent(store.state, { scheduledAt: d, status: 'scheduled' }));
