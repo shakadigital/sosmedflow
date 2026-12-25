@@ -712,6 +712,22 @@ export function renderPostModalContent(state, post = null) {
         <input type="url" name="mediaUrl" class="input" placeholder="Tempel link video MP4 bila ada" value="${esc(post?.mediaUrl || '')}" />
       </label>
 
+      <div class="form-row-2">
+        <label class="field">
+          <span>Gaya Referensi Konsep</span>
+          <select name="referenceStyle" class="select">
+            <option value="auto" ${(post?.referenceStyle || 'auto') === 'auto' ? 'selected' : ''}>Otomatis sesuai Channel</option>
+            <option value="aishift" ${post?.referenceStyle === 'aishift' ? 'selected' : ''}>Gaya Ai Shift (3D Studio &amp; Skor)</option>
+            <option value="tinton" ${post?.referenceStyle === 'tinton' ? 'selected' : ''}>Gaya Tinton (Diagram UI &amp; Komen Keyword)</option>
+            <option value="anatomi" ${post?.referenceStyle === 'anatomi' ? 'selected' : ''}>Gaya Anatomi Benda (Storytelling &amp; Safe-Zone)</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Link Video Referensi (opsional)</span>
+          <input type="url" name="referenceUrl" class="input" placeholder="Link YouTube Shorts / IG Reels referensi" value="${esc(post?.referenceUrl || '')}" />
+        </label>
+      </div>
+
       <label class="field">
         <span>Catatan / Brief Agent (opsional)</span>
         <textarea name="notes" class="textarea" rows="2" placeholder="Catatan produksi atau arahan untuk AI Agent...">${esc(post?.notes || '')}</textarea>

@@ -50,6 +50,8 @@ export function buildWebhookPayload(post, event = 'post.dispatch', ruleName = 'm
       hashtags: target.hashtags || '',
       fullCaption,
       mediaUrl: target.mediaUrl || null,
+      referenceStyle: target.referenceStyle || 'auto',
+      referenceUrl: target.referenceUrl || null,
       notes: target.notes || ''
     }
   };

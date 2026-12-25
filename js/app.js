@@ -484,6 +484,8 @@ function bindGlobalEvents() {
               scheduledAt: String(fd.get('scheduledAt') || ''),
               caption: String(fd.get('caption') || ''),
               hashtags: String(fd.get('hashtags') || ''),
+              referenceStyle: String(fd.get('referenceStyle') || 'auto'),
+              referenceUrl: String(fd.get('referenceUrl') || ''),
               notes: String(fd.get('notes') || '')
             };
             const payload = buildWebhookPayload(draftPost, 'agent.optimize_request', 'form_suggest_caption');

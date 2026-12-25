@@ -80,7 +80,14 @@ def load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
     return ImageFont.load_default()
 
 
-def pick_theme(channel_name: str, channel_handle: str) -> dict:
+def pick_theme(channel_name: str, channel_handle: str, reference_style: str = "auto") -> dict:
+    ref = (reference_style or "auto").lower()
+    if ref == "anatomi":
+        return {**CHANNEL_THEMES["sisiteduh"], "ass_accent": "&H0024BFFB&"}
+    if ref == "tinton":
+        return {**CHANNEL_THEMES["wae"], "ass_accent": "&H0081B910&"}
+    if ref == "aishift":
+        return {**CHANNEL_THEMES["ngonten"], "ass_accent": "&H001673F9&"}
     tag = f"{channel_name} {channel_handle}".lower()
     if "teduh" in tag:
         return {**CHANNEL_THEMES["sisiteduh"], "ass_accent": "&H0024BFFB&"}
@@ -295,7 +302,7 @@ def render_video(payload: dict) -> dict:
             }
         ]
 
-    theme = pick_theme(channel_name, channel_handle)
+    theme = pick_theme(channel_name, channel_handle, str(payload.get("referenceStyle") or "auto"))
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
