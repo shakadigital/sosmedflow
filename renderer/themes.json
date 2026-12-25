@@ -1,0 +1,43 @@
+{
+  "default": {
+    "bg_top": [15, 23, 42],
+    "bg_bottom": [30, 41, 59],
+    "accent": [56, 189, 248],
+    "badge_bg": [23, 37, 84],
+    "ass_accent": "&H00F8BD38&",
+    "watermark": "",
+    "prompt_prefix": "Modern minimalist 3D studio motion-graphics background with subtle depth and clean lighting, NO text, NO letters"
+  },
+  "channels": {
+    "sisiteduh": {
+      "match": ["teduh", "sisiteduh", "anatomi"],
+      "bg_top": [18, 24, 38],
+      "bg_bottom": [38, 32, 46],
+      "accent": [251, 191, 36],
+      "badge_bg": [45, 38, 24],
+      "ass_accent": "&H0024BFFB&",
+      "watermark": "Sisi Teduh",
+      "prompt_prefix": "2D lofi anime illustration of a quiet Indonesian neighborhood street at twilight, warm glowing streetlamp light, muted navy and warm amber palette, cinematic depth, NO text, NO letters"
+    },
+    "wae": {
+      "match": ["wae", "wae_ku", "tinton"],
+      "bg_top": [6, 28, 22],
+      "bg_bottom": [10, 46, 34],
+      "accent": [16, 185, 129],
+      "badge_bg": [16, 62, 45],
+      "ass_accent": "&H0081B910&",
+      "watermark": "@wae_ku",
+      "prompt_prefix": "Clean dark forest-green 3D tech motion-graphics background with subtle glowing emerald grid and minimalist floating UI cards, studio lighting, NO text, NO letters"
+    },
+    "ngonten": {
+      "match": ["ngonten", "aishift"],
+      "bg_top": [20, 16, 14],
+      "bg_bottom": [36, 24, 18],
+      "accent": [249, 115, 22],
+      "badge_bg": [64, 32, 16],
+      "ass_accent": "&H001673F9&",
+      "watermark": "@ngonten.ai",
+      "prompt_prefix": "Dark espresso wooden studio desk with vertical slatted wood backdrop, warm orange-red neon rim light, minimalist 3D tech render atmosphere, NO text, NO letters"
+    }
+  }
+}

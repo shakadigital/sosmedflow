@@ -25,41 +25,54 @@ SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").stri
 WIDTH, HEIGHT = 1080, 1920
 FPS = 30
 
-CHANNEL_THEMES = {
-    "sisiteduh": {
-        "bg_top": (18, 24, 38),
-        "bg_bottom": (38, 32, 46),
-        "accent": (251, 191, 36),
-        "badge_bg": (45, 38, 24),
-        "watermark": "Sisi Teduh",
-        "prompt_prefix": (
-            "2D lofi anime illustration of a quiet Indonesian neighborhood street at twilight, "
-            "warm glowing streetlamp light, muted navy and warm amber palette, cinematic depth, NO text, NO letters"
-        ),
-    },
-    "wae": {
-        "bg_top": (6, 28, 22),
-        "bg_bottom": (10, 46, 34),
-        "accent": (16, 185, 129),
-        "badge_bg": (16, 62, 45),
-        "watermark": "@wae_ku",
-        "prompt_prefix": (
-            "Clean dark forest-green 3D tech motion-graphics background with subtle glowing emerald grid "
-            "and minimalist floating UI cards, studio lighting, NO text, NO letters"
-        ),
-    },
-    "ngonten": {
-        "bg_top": (20, 16, 14),
-        "bg_bottom": (36, 24, 18),
-        "accent": (249, 115, 22),
-        "badge_bg": (64, 32, 16),
-        "watermark": "@ngonten.ai",
-        "prompt_prefix": (
-            "Dark espresso wooden studio desk with vertical slatted wood backdrop, warm orange-red neon rim light, "
-            "minimalist 3D tech render atmosphere, NO text, NO letters"
-        ),
-    },
+THEMES_PATH = Path(os.environ.get("THEMES_PATH", Path(__file__).with_name("themes.json")))
+
+DEFAULT_THEME = {
+    "bg_top": (15, 23, 42),
+    "bg_bottom": (30, 41, 59),
+    "accent": (56, 189, 248),
+    "badge_bg": (23, 37, 84),
+    "ass_accent": "&H00F8BD38&",
+    "watermark": "",
+    "prompt_prefix": (
+        "Modern minimalist 3D studio motion-graphics background with subtle depth and clean lighting, "
+        "NO text, NO letters"
+    ),
 }
+
+
+def rgb_to_ass_color(rgb: tuple[int, int, int]) -> str:
+    r, g, b = rgb
+    return f"&H00{b:02X}{g:02X}{r:02X}&"
+
+
+def _normalize_theme(raw: dict, fallback_watermark: str = "") -> dict:
+    bg_top = tuple(int(x) for x in raw.get("bg_top", DEFAULT_THEME["bg_top"]))
+    bg_bottom = tuple(int(x) for x in raw.get("bg_bottom", DEFAULT_THEME["bg_bottom"]))
+    accent = tuple(int(x) for x in raw.get("accent", DEFAULT_THEME["accent"]))
+    badge_bg = tuple(int(x) for x in raw.get("badge_bg", DEFAULT_THEME["badge_bg"]))
+    watermark = str(raw.get("watermark") or fallback_watermark or "Studio").strip()
+    return {
+        "bg_top": bg_top,
+        "bg_bottom": bg_bottom,
+        "accent": accent,
+        "badge_bg": badge_bg,
+        "ass_accent": str(raw.get("ass_accent") or rgb_to_ass_color(accent)),
+        "watermark": watermark,
+        "prompt_prefix": str(raw.get("prompt_prefix") or DEFAULT_THEME["prompt_prefix"]),
+    }
+
+
+def load_themes_config() -> dict:
+    if not THEMES_PATH.exists():
+        return {"default": DEFAULT_THEME, "channels": {}}
+    try:
+        data = json.loads(THEMES_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return data
+    except Exception as exc:
+        print(f"[themes] Failed to load {THEMES_PATH}: {exc}")
+    return {"default": DEFAULT_THEME, "channels": {}}
 
 
 def load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
@@ -81,19 +94,24 @@ def load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
 
 
 def pick_theme(channel_name: str, channel_handle: str, reference_style: str = "auto") -> dict:
-    ref = (reference_style or "auto").lower()
-    if ref == "anatomi":
-        return {**CHANNEL_THEMES["sisiteduh"], "ass_accent": "&H0024BFFB&"}
-    if ref == "tinton":
-        return {**CHANNEL_THEMES["wae"], "ass_accent": "&H0081B910&"}
-    if ref == "aishift":
-        return {**CHANNEL_THEMES["ngonten"], "ass_accent": "&H001673F9&"}
+    cfg = load_themes_config()
+    channels = cfg.get("channels") or {}
+    fallback_wm = (channel_handle or channel_name or "Studio").strip()
+    ref = (reference_style or "auto").strip().lower()
     tag = f"{channel_name} {channel_handle}".lower()
-    if "teduh" in tag:
-        return {**CHANNEL_THEMES["sisiteduh"], "ass_accent": "&H0024BFFB&"}
-    if "wae" in tag:
-        return {**CHANNEL_THEMES["wae"], "ass_accent": "&H0081B910&"}
-    return {**CHANNEL_THEMES["ngonten"], "ass_accent": "&H001673F9&"}
+
+    if ref and ref != "auto":
+        for key, theme in channels.items():
+            keywords = [str(k).lower() for k in (theme.get("match") or [])]
+            if ref == str(key).lower() or ref in keywords:
+                return _normalize_theme(theme, fallback_wm)
+
+    for key, theme in channels.items():
+        keywords = [str(k).lower() for k in (theme.get("match") or [])]
+        if str(key).lower() in tag or any(kw and kw in tag for kw in keywords):
+            return _normalize_theme(theme, fallback_wm)
+
+    return _normalize_theme(cfg.get("default") or DEFAULT_THEME, fallback_wm)
 
 
 def get_audio_duration(wav_path: Path) -> float:
